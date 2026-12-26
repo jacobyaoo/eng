@@ -302,3 +302,80 @@ Concrete implementations of `CloudBackupAdapter` that plug directly into `syncBa
   - Builds the `Ultimate Boss Blind` (`isUltimateBoss: true`, default `bossTwist: 'no_hints_bonus'` which grants a non-punitive `+2 Mult` bonus on answers without hints).
 - `rollShinyUpgrade({ card, correct, intervalDays, rng? }): { card, becameShiny }`
   - 5% cosmetic Shiny roll on correct reviews with `intervalDays >= 21`.
+
+---
+
+## 7. Achievements, Home Titles & Collection Codex (M8: `src/core/achievements.ts`, `src/core/collection.ts`)
+
+All M8 rewards are strictly cosmetic (permanent badge + equippable home title). They never grant bonus XP and never alter FSRS scheduling intervals.
+
+### 7.1 9 Achievements (`ACHIEVEMENT_CATALOG`)
+
+| AchievementId | Name | Category | Target | Reward Title |
+| --- | --- | --- | --- | --- |
+| `first_review` | 初入词牢 | `review` | `1` | 见习词探 |
+| `review_100` | 百炼成词 | `review` | `100` | 百战学徒 |
+| `review_500` | 词海征途 | `review` | `500` | 词海行者 |
+| `streak_7` | 七日连燃 | `streak` | `7` | 不灭行者 |
+| `streak_30` | 月度坚守 | `streak` | `30` | 自律宗师 |
+| `combo_10` | 十连破阵 | `combo` | `10` | 连击猎手 |
+| `crown_10` | 十冠加身 | `crown` | `10` | 皇冠学者 |
+| `shiny_1` | 星光初现 | `shiny` | `1` | 闪耀收藏家 |
+| `ultimate_boss_clear` | 终极破晓 | `boss` | `1` | 终极破晓者 |
+
+### 7.2 Achievements, Title Equipping & Silent Backfill
+
+Exposed via `src/core/achievements.ts` and re-exported on `LearningEngine` (`src/core/engine.ts`):
+
+- `evaluateAchievementProgress(snapshot, existing?): AchievementProgressItem[]` — pure, side-effect-free progress calculator.
+- `checkAndUnlockAchievements({ snapshot, existing?, now? }): { achievements, newlyUnlocked }` — pure incremental unlock checker returning only newly satisfied achievements.
+- `equipTitle(titleId: AchievementId | string | null, database?, now?): Promise<EquipTitleResult>` — verifies the corresponding achievement is unlocked before equipping; pass `null` to unequip.
+- `getEquippedTitle(profile): EquippedTitleInfo | null` — resolves active title `{ achievementId, title, badgeId }` if unlocked.
+- `backfillAchievementsFromHistory(database?, now?): Promise<BackfillAchievementsResult>` — idempotently scans historical `reviews`, `cards`, `profile`, and `runState`, silently unlocking already-met achievements and returning `{ silent: true, backfilledCount, newlyUnlocked, profile }`.
+- `recordAchievementProgress({ bestCombo?, ultimateBossCleared?, seenJokers?, ownedJokers?, now? }, database?): Promise<{ newlyUnlocked, profile }>` — persists non-review progress (run combo, Ultimate Boss clears, shop/owned Jokers) and returns newly unlocked achievements.
+
+### 7.3 Collection & Codex Query (`src/core/collection.ts`)
+
+- `getCollectionSummary(database?): Promise<CollectionSummary>` (and pure `buildCollectionSummary(...)`):
+  - `achievements`: `{ items, unlockedCount, totalCount, completionRate, equippedTitle }`
+  - `jokers`: `{ items: JokerCollectionEntry[], seenCount, ownedCount, totalCount, completionRate }`
+  - `cards`: `{ crownCards, shinyCards, totalWords, crownCount, shinyCount, crownRate, shinyRate }`
+
+### 7.4 Backup & Bidirectional Cloud Sync Compatibility (`src/db/backup.ts`, `src/db/cloudSync.ts`)
+
+- `importBackupJson(jsonText, database?, now?)` normalizes legacy backups lacking M8 fields and automatically runs silent `backfillAchievementsFromHistory`, returning `{ wordsCount, cardsCount, reviewsCount, backfilledAchievementsCount }`.
+- `mergeProfileForSync(local, remote)` & `mergeBackupPayloads(local, remote, now?)` & `bidirectionalSyncWithCloud(adapter, database?, now?)`:
+  - Achievements: union of unlocked records, keeping the earlier `unlockedAt` timestamp.
+  - `seenJokers` / `unlockedJokers`: set union.
+  - `equippedTitleId`: keeps the side with the newer `equippedTitleUpdatedAt` (validated against merged unlocked achievements).
+
+---
+
+## 8. Learning Statistics & Mistake Notebook (M9: `src/core/stats.ts`, `src/core/mistakes.ts`)
+
+All date windows strictly follow the `04:00 HKT` logical day rollover (`src/core/date.ts`) and exclude unscored `preview` events.
+
+### 8.1 Learning Trend & Accuracy Breakdown (`src/core/stats.ts` & `src/core/engine.ts`)
+
+- `getLearningTrend(days: 7 | 30, now?): Promise<LearningTrendResult>` (pure: `computeLearningTrend(reviews, days, now?)`)
+  - Always returns `points.length === days` in ascending chronological order with zero-filled inactive days.
+  - `DailyTrendPoint`: `{ day, totalReviews, uniqueWords, correctCount, directCorrectCount, hintCount, wrongCount, accuracy }` (`accuracy` is `number | null`, never `NaN`).
+  - `summary`: `{ totalReviews, activeDays, avgPerActiveDay, overallAccuracy }`.
+- `getAccuracyBreakdown(range: '7d' | '30d' | 'all', now?): Promise<AccuracyBreakdownResult>` (pure: `computeAccuracyBreakdown(reviews, range, now?)`)
+  - Returns `overall` and `byMode` (`mcq`, `dictation`, `cloze`) with `{ attempts, correctCount, directCorrectCount, hintCount, wrongCount, accuracy }`.
+  - `weakestMode`: lowest-accuracy mode among modes with `attempts >= 3`, or `null` if none qualify.
+
+### 8.2 Mistake Leaderboard & One-Click Mistake Drill (`src/core/mistakes.ts` & `src/core/engine.ts`)
+
+- `getMistakeLeaderboard(options?): Promise<MistakeEntry[]>` (pure: `computeMistakeLeaderboard(...)`)
+  - Options: `{ range?: '7d' | '30d' | 'all'; tag?: string; limit?: number; onlyLeech?: boolean; excludeKnownSkipped?: boolean; now?: Date }` (`excludeKnownSkipped` defaults to `true`).
+  - `MistakeEntry`: `{ wordId, headword, ipa, posList, zh, tags, mastery, example?, wrongCount, totalAttempts, wrongRate, lapses, lastWrongTs, wrongByMode, isLeech }`.
+  - `isLeech`: `wrongCount >= 3 || lapses >= 4`.
+  - Deterministic sort: `wrongCount DESC -> lapses DESC -> lastWrongTs DESC -> headword ASC`.
+- `buildMistakeDrillQueue(options?): Promise<MistakeDrillQueueResult>` (pure: `buildMistakeDrillQueueFromData(...)`)
+  - Options: `{ limit?: number; range?: '7d' | '30d' | 'all'; tag?: string; mode?: 'auto' | 'mcq' | 'dictation' | 'cloze'; onlyLeech?: boolean; now?: Date }` (`limit` defaults to `15`, `mode` defaults to `'auto'`).
+  - In `'auto'` mode, picks each word's highest-wrong review mode, automatically falling back `cloze -> dictation` when `clozeSentence` or `clozeAnswer` is missing. Gracefully returns `{ items: [], entries: [] }` when no mistakes exist.
+- Mistake Drill Answer Guardrail (`src/core/engine.ts`):
+  - `recordAnswer({ ..., sessionType: 'mistake_drill' })` or `recordMistakeDrillAnswer(outcome)`:
+    - Never writes duplicate FSRS logs, never distorts FSRS intervals, awards `0` XP, and never deducts XP or streak.
+

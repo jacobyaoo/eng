@@ -73,6 +73,34 @@ export interface ProfileSettings {
   audioFallbackMode: boolean;
 }
 
+export type AchievementCategory = 'review' | 'streak' | 'combo' | 'crown' | 'shiny' | 'boss';
+
+export type AchievementId =
+  | 'first_review'
+  | 'review_100'
+  | 'review_500'
+  | 'streak_7'
+  | 'streak_30'
+  | 'combo_10'
+  | 'crown_10'
+  | 'shiny_1'
+  | 'ultimate_boss_clear';
+
+export interface AchievementDefinition {
+  id: AchievementId;
+  name: string;
+  description: string;
+  category: AchievementCategory;
+  targetValue: number;
+  badgeId: string;
+  rewardTitle: string;
+}
+
+export interface AchievementRecord {
+  unlocked: boolean;
+  unlockedAt: number | null;
+}
+
 export interface Profile {
   id: string;
   xp: number;
@@ -91,6 +119,13 @@ export interface Profile {
   dailyReviewCap: number;
   unlockedJokers: string[];
   settings: ProfileSettings;
+  /** M8 achievements, titles & collection tracking */
+  achievements?: Partial<Record<AchievementId, AchievementRecord>>;
+  equippedTitleId?: AchievementId | null;
+  equippedTitleUpdatedAt?: number;
+  bestCombo?: number;
+  ultimateBossClears?: number;
+  seenJokers?: string[];
 }
 
 export type BlindType = 'small' | 'big' | 'boss' | 'quick';
@@ -253,6 +288,8 @@ export interface TodayQueueResult {
   activeTagFilter?: string[];
 }
 
+export type StudySessionType = 'daily' | 'mistake_drill';
+
 export interface AnswerOutcome {
   wordId: string;
   mode: QuestionMode;
@@ -260,6 +297,7 @@ export interface AnswerOutcome {
   usedHint?: boolean;
   isPostQueuePractice?: boolean;
   isDelayedNew?: boolean;
+  sessionType?: StudySessionType;
   now?: Date;
 }
 
@@ -275,7 +313,12 @@ export interface RecordAnswerResult {
   review: Review | null;
   streakUpdated: boolean;
   profile: Profile;
+  newlyUnlockedAchievements?: AchievementDefinition[];
 }
+
+export type StatsRange = '7d' | '30d' | 'all';
+export type TrendDays = 7 | 30;
+export type MistakeDrillMode = 'auto' | ReviewMode;
 
 export const DEFAULT_PROFILE_ID = 'default';
 
@@ -304,4 +347,10 @@ export const DEFAULT_PROFILE: Profile = {
     customKeyboardFallback: false,
     audioFallbackMode: false,
   },
+  achievements: {},
+  equippedTitleId: null,
+  equippedTitleUpdatedAt: 0,
+  bestCombo: 0,
+  ultimateBossClears: 0,
+  seenJokers: [],
 };

@@ -57,6 +57,12 @@ export async function ensureProfile(database: WordDungeonDB = db): Promise<Profi
     cloudBackup: DEFAULT_PROFILE.cloudBackup ? { ...DEFAULT_PROFILE.cloudBackup } : undefined,
     unlockedJokers: [...DEFAULT_PROFILE.unlockedJokers],
     settings: { ...DEFAULT_PROFILE.settings },
+    achievements: {},
+    equippedTitleId: null,
+    equippedTitleUpdatedAt: 0,
+    bestCombo: 0,
+    ultimateBossClears: 0,
+    seenJokers: [],
   };
   await database.profile.put(initial);
   return initial;

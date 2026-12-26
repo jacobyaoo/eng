@@ -1,4 +1,17 @@
-import type { Card, CloudBackupProvider, Profile, Review, RunState, Word } from '../types';
+import {
+  DEFAULT_PROFILE,
+  type Card,
+  type CloudBackupProvider,
+  type Profile,
+  type Review,
+  type RunState,
+  type Word,
+} from '../types';
+import {
+  checkAndUnlockAchievements,
+  computeAchievementSnapshot,
+  isAchievementId,
+} from '../core/achievements';
 import { diffLogicalDays, getLogicalDay } from '../core/date';
 import { db, ensureProfile, type WordDungeonDB } from './database';
 
@@ -296,13 +309,56 @@ function hydrateCardDates(card: Card): Card {
   };
 }
 
+export function normalizeImportedProfile(raw: Partial<Profile>): Profile {
+  const rawAchievements = raw.achievements ?? {};
+  const achievements: NonNullable<Profile['achievements']> = {};
+  for (const [id, rec] of Object.entries(rawAchievements)) {
+    if (isAchievementId(id) && rec && typeof rec === 'object') {
+      achievements[id] = {
+        unlocked: rec.unlocked === true,
+        unlockedAt:
+          rec.unlocked === true && typeof rec.unlockedAt === 'number' ? rec.unlockedAt : null,
+      };
+    }
+  }
+
+  const rawEquipped =
+    typeof raw.equippedTitleId === 'string' && isAchievementId(raw.equippedTitleId)
+      ? raw.equippedTitleId
+      : null;
+
+  return {
+    ...DEFAULT_PROFILE,
+    ...raw,
+    cloudBackup: raw.cloudBackup
+      ? { ...raw.cloudBackup }
+      : DEFAULT_PROFILE.cloudBackup
+        ? { ...DEFAULT_PROFILE.cloudBackup }
+        : undefined,
+    unlockedJokers: Array.isArray(raw.unlockedJokers) ? [...raw.unlockedJokers] : [],
+    seenJokers: Array.isArray(raw.seenJokers)
+      ? Array.from(new Set(raw.seenJokers))
+      : Array.isArray(raw.unlockedJokers)
+        ? Array.from(new Set(raw.unlockedJokers))
+        : [],
+    settings: {
+      ...DEFAULT_PROFILE.settings,
+      ...(raw.settings ?? {}),
+    },
+    achievements,
+    equippedTitleId: rawEquipped,
+    equippedTitleUpdatedAt:
+      typeof raw.equippedTitleUpdatedAt === 'number' ? raw.equippedTitleUpdatedAt : 0,
+    bestCombo: typeof raw.bestCombo === 'number' ? Math.max(0, raw.bestCombo) : 0,
+    ultimateBossClears:
+      typeof raw.ultimateBossClears === 'number' ? Math.max(0, raw.ultimateBossClears) : 0,
+  };
+}
+
 /**
- * Validates and imports a backup JSON string into Dexie atomically.
+ * Parses and validates a BackupPayload JSON string.
  */
-export async function importBackupJson(
-  jsonText: string,
-  database: WordDungeonDB = db,
-): Promise<{ wordsCount: number; cardsCount: number; reviewsCount: number }> {
+export function parseBackupPayload(jsonText: string): BackupPayload {
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -320,12 +376,72 @@ export async function importBackupJson(
     !Array.isArray(payload.words) ||
     !Array.isArray(payload.cards) ||
     !Array.isArray(payload.reviews) ||
-    !payload.profile
+    !payload.profile ||
+    typeof payload.profile !== 'object'
   ) {
     throw new Error('Invalid backup JSON: missing required tables or version.');
   }
 
+  return payload as BackupPayload;
+}
+
+/**
+ * Validates and imports a backup JSON string into Dexie atomically in a single transaction.
+ * Compatible with legacy backups that lack M8 achievement/collection fields:
+ * automatically computes silent achievement backfill from imported history before committing.
+ */
+export async function importBackupJson(
+  jsonText: string,
+  database: WordDungeonDB = db,
+  now: Date = new Date(),
+): Promise<{
+  wordsCount: number;
+  cardsCount: number;
+  reviewsCount: number;
+  backfilledAchievementsCount: number;
+}> {
+  const payload = parseBackupPayload(jsonText);
   const hydratedCards = payload.cards.map(hydrateCardDates);
+  const normalizedProfile = normalizeImportedProfile(payload.profile);
+  const activeRun = payload.runState ?? null;
+
+  // Compute silent idempotent backfill in memory so the entire restore commits atomically
+  const snapshot = computeAchievementSnapshot({
+    reviews: payload.reviews,
+    cards: hydratedCards,
+    profile: normalizedProfile,
+    runState: activeRun,
+  });
+  const { achievements, newlyUnlocked } = checkAndUnlockAchievements({
+    snapshot,
+    existing: normalizedProfile.achievements,
+    now,
+  });
+
+  const mergedSeenJokers = Array.from(
+    new Set([
+      ...(normalizedProfile.seenJokers ?? []),
+      ...(normalizedProfile.unlockedJokers ?? []),
+      ...(activeRun?.jokers ?? []),
+      ...(activeRun?.shop?.offers ?? []),
+    ]),
+  );
+
+  const equippedId = normalizedProfile.equippedTitleId ?? null;
+  const validatedEquippedId =
+    equippedId && achievements[equippedId]?.unlocked === true ? equippedId : null;
+
+  const finalProfile: Profile = {
+    ...normalizedProfile,
+    achievements,
+    equippedTitleId: validatedEquippedId,
+    bestCombo: Math.max(normalizedProfile.bestCombo ?? 0, activeRun?.bestCombo ?? 0),
+    ultimateBossClears: Math.max(
+      normalizedProfile.ultimateBossClears ?? 0,
+      snapshot.ultimateBossClears,
+    ),
+    seenJokers: mergedSeenJokers,
+  };
 
   await database.transaction(
     'rw',
@@ -337,18 +453,18 @@ export async function importBackupJson(
       await database.profile.clear();
       await database.runState.clear();
 
-      if (payload.words!.length > 0) {
-        await database.words.bulkPut(payload.words!);
+      if (payload.words.length > 0) {
+        await database.words.bulkPut(payload.words);
       }
       if (hydratedCards.length > 0) {
         await database.cards.bulkPut(hydratedCards);
       }
-      if (payload.reviews!.length > 0) {
-        await database.reviews.bulkPut(payload.reviews!);
+      if (payload.reviews.length > 0) {
+        await database.reviews.bulkPut(payload.reviews);
       }
-      await database.profile.put(payload.profile!);
-      if (payload.runState) {
-        await database.runState.put(payload.runState);
+      await database.profile.put(finalProfile);
+      if (activeRun) {
+        await database.runState.put(activeRun);
       }
     },
   );
@@ -357,6 +473,7 @@ export async function importBackupJson(
     wordsCount: payload.words.length,
     cardsCount: hydratedCards.length,
     reviewsCount: payload.reviews.length,
+    backfilledAchievementsCount: newlyUnlocked.length,
   };
 }
 

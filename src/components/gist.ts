@@ -1,4 +1,4 @@
-import { createGitHubGistAdapter } from '../db/cloudSync';
+import { createGitHubGistAdapter, mergeProfileForSync } from '../db/cloudSync';
 import {
   BACKUP_SCHEMA_VERSION,
   createBackupPayload,
@@ -153,9 +153,10 @@ export async function pullGist(adapter: CloudBackupAdapter) {
       if (!existing) reviews.set(r.id, { ...r, wordId });
     }
     payload.reviews = [...reviews.values()];
-    payload.profile.xp = Math.max(payload.profile.xp, incoming.profile.xp);
-    payload.profile.level = calcLevelFromXp(payload.profile.xp);
-    payload.profile.cloudBackup = { provider: 'gist', lastSyncTs: Date.now() };
+    const mergedProfile = mergeProfileForSync(payload.profile, incoming.profile);
+    mergedProfile.level = calcLevelFromXp(mergedProfile.xp);
+    mergedProfile.cloudBackup = { provider: 'gist', lastSyncTs: Date.now() };
+    payload.profile = mergedProfile;
     await importBackupJson(JSON.stringify(payload));
   });
 }
