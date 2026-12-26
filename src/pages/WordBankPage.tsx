@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { restoreKnownWord } from '../core/engine';
 import { hasTag, type Library } from '../components/library';
-import { Icon, levels } from '../components/Art';
+import { Icon, levels, Sprite } from '../components/Art';
 import { pronounce, stopAudio } from '../audio';
 
 export default function WordBankPage({
@@ -88,7 +88,7 @@ export default function WordBankPage({
                 className="flex gap-1 items-center text-xs"
                 style={{ color: 'var(--tier' + levels.indexOf(tier) + ')' }}
               >
-                <Icon name={tier} size={17} />
+                <Sprite name={tier} />
                 {known ? 'Skipped' : tier}
               </span>
             </summary>

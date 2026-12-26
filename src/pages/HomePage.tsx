@@ -13,7 +13,7 @@ import { getTodayQueue } from '../core/engine';
 import { diffLogicalDays } from '../core/date';
 import { shouldRemindBackup } from '../db/backup';
 import { importRowsIntoDatabase } from '../db/database';
-import { Castle, Chip, Icon, levels } from '../components/Art';
+import { Sprite, Chip, Icon, levels } from '../components/Art';
 import { minutes, hasTag, type Library } from '../components/library';
 import type { TodayQueueResult } from '../types';
 
@@ -46,6 +46,7 @@ interface Props {
   start: (queue: RunState) => void;
   backup: () => void;
   bank: () => void;
+  openImport: () => void;
 }
 export default function HomePage({
   library,
@@ -56,6 +57,7 @@ export default function HomePage({
   start,
   backup,
   bank,
+  openImport,
 }: Props) {
   const { profile: p, words, tags, mastery } = library;
   const [queue, setQueue] = useState<TodayQueueResult>();
@@ -163,34 +165,17 @@ export default function HomePage({
   }
   return (
     <div className="home">
-      <header className="flex items-center gap-2">
-        <h1 className="logo mr-auto">
-          WORD
-          <br />
-          <span>DUNGEON</span>
-        </h1>
-        <div className="badge gold" aria-label={p.streak + ' day streak'}>
-          <Icon name="flame" />
-          {p.streak}
-        </div>
-        <div className="badge flex-col">
-          <div className="flex w-full justify-between gap-3">
-            Lv {p.level}
-            <span className="gold">{p.xp % 100} / 100 XP</span>
-          </div>
-          <progress value={p.xp % 100} max="100" aria-label="Level progress" />
-        </div>
-      </header>
       <OfflineNotice />
       {exam === 1 ? (
         <BossBanner won={won} />
       ) : (
         <section className="banner">
-          <Castle />
           <div className="relative">
             <small>HKDSE {p.examDate.slice(0, 4)} / ENGLISH</small>
             <h2>{exam > 0 ? exam + ' DAYS' : exam === 0 ? 'TODAY' : 'EXAM ENDED'}</h2>
-            <b>Paper 1 &amp; 2　·　{date}</b>
+            <b>
+              <Icon name="calendar" size={16} /> Paper 1 &amp; 2　·　{date}
+            </b>
             <p>
               {sprint > 0
                 ? 'Sprint in ' + sprint + ' days'
@@ -214,14 +199,7 @@ export default function HomePage({
         ) : (
           <p>Paper 4 · Import words tagged Speaking to practise.</p>
         ))}
-      {empty ? (
-        <div className="intro flex items-center justify-between">
-          <span className="flex gap-2 items-center">
-            <Icon name="Word Bank" /> Starter deck
-          </span>
-          <span>20 HKDSE words</span>
-        </div>
-      ) : (
+      {!empty && (
         <div className="tags" role="group" aria-label="Word tags">
           {['', ...tags].map((t) => (
             <button
@@ -245,16 +223,25 @@ export default function HomePage({
               SPRINT · WEAK WORDS
             </h2>
           ) : (
-            <h2>TODAY’S RUN</h2>
+            <h2>
+              <Icon name="swords" />
+              {empty ? 'BLIND GUIDE' : 'TODAY’S RUN'}
+            </h2>
           )}
-          <b className="gold flex items-center gap-1">
-            <Icon name="clock" size={17} />
-            {queue ? '~' + minutes(queue) + ' min' : '…'}
-          </b>
+          {empty ? (
+            <small>3 BLINDS</small>
+          ) : (
+            <b className="gold flex items-center gap-1">
+              <Icon name="clock" size={17} />
+              {queue ? '~' + minutes(queue) + ' min' : '…'}
+            </b>
+          )}
         </div>
-        <p>
-          {queue?.dueQueue.length ?? '–'} reviews　·　{queue?.newQueue.length ?? '–'} new words
-        </p>
+        {!empty && (
+          <p>
+            {queue?.dueQueue.length ?? '–'} reviews　·　{queue?.newQueue.length ?? '–'} new words
+          </p>
+        )}
         {queue?.isSprint && <p className="gold">New words paused · Weakest first</p>}
         {quick ? (
           <div className="quick-plan">
@@ -291,9 +278,12 @@ export default function HomePage({
           <p className="mt-3">{blinds[focus][3]}</p>
         )}
       </section>
-      <section className="panel">
+      <section className="panel mastery">
         <div className="row">
-          <h2>MASTERY</h2>
+          <h2>
+            <Icon name="chart" />
+            MASTERY
+          </h2>
           <small>{filtered.length} WORDS</small>
         </div>
         <div className="meter">
@@ -304,16 +294,28 @@ export default function HomePage({
         <div className="row tiers">
           {levels.map((l, i) => (
             <div key={l}>
-              <span style={{ color: 'var(--tier' + i + ')' }}>
-                <Icon name={l} size={16} />
-              </span>
+              <Sprite name={l} />
               {l}
               <b>{counts[i]}</b>
             </div>
           ))}
         </div>
       </section>
-      <div className="home-actions">
+      <div className={'home-actions' + (empty ? ' starter' : '')}>
+        {empty && (
+          <>
+            <div className="deck-name">
+              <Sprite name="book" />
+              <div>
+                <h2>STARTER DECK</h2>
+                <p>20 HKDSE words</p>
+              </div>
+            </div>
+            <button className="own-deck" onClick={openImport}>
+              <Icon name="Import" size={17} /> Import your own
+            </button>
+          </>
+        )}
         {!empty && (
           <button className={'backup-link ' + (due ? 'gold' : '')} onClick={backup}>
             <Icon name="backup" />
@@ -343,7 +345,6 @@ export default function HomePage({
                   : 'NO CARDS DUE · WORD BANK'}
           <Icon name="arrow" />
         </button>
-        {empty && <p className="text-center mt-3">Or choose Import to use your own words.</p>}
       </div>
     </div>
   );

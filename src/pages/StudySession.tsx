@@ -13,7 +13,7 @@ import {
 } from '../core/game';
 import { generateQuestion, gradeQuestionAnswer } from '../core/questions';
 import { pronounce, stopAudio, unlockSound } from '../audio';
-import { Icon } from '../components/Art';
+import { Icon, Sprite } from '../components/Art';
 import { type Library, noteTime, saveStudySettings } from '../components/library';
 import type { AnimationSpeed, QueueItem, RunState, Word } from '../types';
 import { playHand, transition, type Feedback } from '../components/runSession';
@@ -133,7 +133,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
         <div className="study justify-center text-center">
           {ultimate && run.blindCleared && <BossBanner won />}
           <section className="paper result">
-            <Icon name="Crown" size={46} />
+            <Sprite name="Crown" />
             <h1>RUN COMPLETE</h1>
             <h2>{run.totalScore} POINTS</h2>
             <p>
@@ -310,7 +310,7 @@ function Turn({
       >
         <div className="row paper-top">
           <b className="flex gap-2 items-center uppercase">
-            <Icon name={level} size={17} />
+            <Sprite name={level} />
             {title}
           </b>
           {foil && <span>✦ {enhancement === 'foil' ? 'Foil' : 'Polychrome'}</span>}
@@ -366,7 +366,7 @@ function Turn({
             GOT IT · RECALL LATER <Icon name="arrow" />
           </button>
           <button disabled={busy} onClick={() => submit('', true)} className="secondary">
-            <Icon name="Crown" /> Mark as Known · Crown
+            <Sprite name="Crown" /> Mark as Known · Crown
           </button>
         </div>
       )}

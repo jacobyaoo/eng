@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { reward } from '../audio';
 import type { AnimationSpeed, RunState, ScoreBreakdown } from '../types';
-import { Chip, Icon } from './Art';
+import { Chip, Icon, Sprite } from './Art';
 import { MiniJokers } from './Jokers';
 import { cardProgress } from './runSession';
 
@@ -93,7 +93,7 @@ export function ScoreHud({
   const { index, total } = cardProgress(run, skipped);
   const plan = run.blinds![run.blindIndex];
   return (
-    <>
+    <div className="scoreboard">
       <header className="row game-head">
         <button className="icon" aria-label="Pause run" disabled={busy} onClick={leave}>
           <Icon name="close" size={16} />
@@ -109,7 +109,7 @@ export function ScoreHud({
         />
         <h2>{ultimate ? 'ULTIMATE BOSS' : plan.label.toUpperCase()}</h2>
         <b className="gold flex items-center">
-          <Icon name="flame" size={16} />×{run.combo}
+          <Sprite name="flame" />×{run.combo}
         </b>
         <b className="gold">${run.gold}</b>
         <button className="badge" aria-label={'Speed: ' + speed} onClick={toggle}>
@@ -144,6 +144,6 @@ export function ScoreHud({
           Blind {run.blindIndex + 1}/{run.blinds!.length}
         </small>
       </div>
-    </>
+    </div>
   );
 }

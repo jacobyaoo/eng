@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestPersistentStorage } from './db/backup';
 import { isRunStateStale } from './core/engine';
 import { getLogicalDay } from './core/date';
-import { Icon } from './components/Art';
+import { Icon, Sprite } from './components/Art';
 import { readLibrary, type Library } from './components/library';
 import HomePage from './pages/HomePage';
 import StudySession from './pages/StudySession';
@@ -13,6 +13,7 @@ import SettingsPage from './pages/SettingsPage';
 import type { RunState } from './types';
 import './styles/app.css';
 import './styles/game.css';
+import './styles/dungeon.css';
 
 const tabs = ['Home', 'Word Bank', 'Import', 'Settings'] as const;
 type Page = (typeof tabs)[number] | 'Backup' | 'Skipped';
@@ -110,9 +111,44 @@ export default function App() {
         )}
       </div>
     );
+  const p = library.profile;
   const current = page === 'Backup' ? 'Settings' : page === 'Skipped' ? 'Word Bank' : page;
   return (
     <div className="shell" data-speed={run ? undefined : library.profile.settings.animationSpeed}>
+      {!run && (
+        <header className={'topbar' + (current === 'Home' ? ' on-home' : '')}>
+          <div className="player">
+            <h1 className="logo mr-auto">
+              <Sprite name="sword" />
+              WORD
+              <span>DUNGEON</span>
+            </h1>
+            <div className="badge gold streak" aria-label={p.streak + ' day streak'}>
+              <Sprite name="flame" />
+              {p.streak}
+            </div>
+            <div className="badge flex-col">
+              <div className="flex w-full justify-between gap-3">
+                Lv {p.level}
+                <span className="gold">{p.xp % 100} / 100 XP</span>
+              </div>
+              <progress value={p.xp % 100} max="100" aria-label="Level progress" />
+            </div>
+          </div>
+          <nav aria-label="Main">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                aria-current={t === current ? 'page' : undefined}
+                onClick={() => setPage(t)}
+              >
+                <Icon name={t} />
+                {t}
+              </button>
+            ))}
+          </nav>
+        </header>
+      )}
       <main ref={scroll} className="scroll">
         {run ? (
           <StudySession
@@ -128,6 +164,7 @@ export default function App() {
           <HomePage
             {...{ library, tag, setTag, refresh, day }}
             start={setRun}
+            openImport={() => setPage('Import')}
             backup={() => setPage('Backup')}
             bank={() => setPage('Word Bank')}
           />
@@ -144,20 +181,6 @@ export default function App() {
           />
         )}
       </main>
-      {!run && (
-        <nav aria-label="Main">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              aria-current={t === current ? 'page' : undefined}
-              onClick={() => setPage(t)}
-            >
-              <Icon name={t} />
-              {t}
-            </button>
-          ))}
-        </nav>
-      )}
     </div>
   );
 }

@@ -24,13 +24,11 @@ async function backup(page: Page): Promise<BackupPayload> {
 }
 async function restore(page: Page, data: BackupPayload) {
   page.once('dialog', (d) => d.accept());
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'data.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(data)),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'data.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
   await expect(page.getByText(/Restored 20/)).toBeVisible();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
 }
@@ -189,4 +187,68 @@ test('exam eve clear earns the badge and survives reload', async ({ page }) => {
   await expect(page.locator('.victory')).toBeVisible();
   await page.reload();
   await expect(page.locator('.home .victory')).toBeVisible();
+});
+
+test('Starter actions stay clear of navigation on phones and desktop', async ({ page }) => {
+  await home(page);
+  await page.evaluate(() => document.fonts.ready);
+  const add = page.getByText('ADD STARTER DECK');
+  for (const [width, height] of [
+    [320, 680],
+    [430, 932],
+    [1280, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('main')).toHaveJSProperty('scrollWidth', width);
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await add.click({ trial: true });
+  }
+  await page.getByText('Import your own').click();
+  await expect(page.locator('nav [aria-current]')).toHaveText('Import');
+});
+
+test('Cloze reveals the answer, then the shop confirms a purchase and advances', async ({
+  page,
+}) => {
+  await home(page);
+  await starter(page);
+  const data = await backup(page);
+  // Four reviews plus the five starter previews make a three-blind run.
+  const words = data.words.filter((word) => word.clozeSentence && word.clozeAnswer).slice(0, 4);
+  for (const [index, word] of words.entries()) {
+    const card = data.cards.find((c) => c.wordId === word.id)!;
+    Object.assign(card.fsrs, {
+      reps: 5,
+      state: 2,
+      stability: 32 + index,
+      difficulty: 4,
+      scheduled_days: 30,
+      due: '2026-12-31T00:00:00Z',
+      last_review: '2026-12-01T00:00:00Z',
+    });
+  }
+  await restore(page, data);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByText('START DAILY RUN').click();
+  for (const word of words.slice(0, 3)) {
+    await expect(page.locator('.foil .sentence')).toContainText('_____');
+    await expect(page.locator('.face')).toHaveCount(0);
+    await page.getByLabel('Spelling').fill(word.clozeAnswer!);
+    await page.getByLabel('Spelling').press('Enter');
+    await expect(page.locator('.sentence strong')).toHaveText(word.clozeAnswer!);
+    await page.locator('.next').click();
+  }
+  await expect(page.locator('.offer')).toHaveCount(3);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.locator('main')).toHaveJSProperty('scrollWidth', 320);
+  await page.getByText('High-Streak', { exact: true }).click();
+  await expect(page.getByRole('dialog').getByText(/Need .* more/)).toBeDisabled();
+  await page.getByText('Close', { exact: true }).click();
+  await page.getByText('Safety Net', { exact: true }).click();
+  await expect(page.locator('.slots .mini')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Buy for $4' }).click();
+  await expect(page.locator('.slots .mini')).toHaveCount(1);
+  await page.getByText('NEXT · BIG BLIND').click();
+  await expect(page.locator('.game-head')).toContainText('BIG BLIND');
+  await expect(page.locator('.slots .mini')).toHaveCount(1);
 });

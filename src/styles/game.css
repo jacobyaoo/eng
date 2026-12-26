@@ -128,9 +128,7 @@
   font: 18px/0.85 var(--pixel);
   padding: 4px 0 6px;
 }
-.mini svg {
-  width: 34px;
-}
+
 .lit {
   box-shadow: 0 0 12px var(--gold);
 }
@@ -177,9 +175,6 @@
   position: absolute;
   inset: 0;
   content: '';
-  background:
-    radial-gradient(circle, #ffffff24 0.7px, transparent 1px) 0 0/19px 19px,
-    radial-gradient(ellipse at 35% 55%, #146b5e, #0d4b43 60%, #062e31);
   z-index: -1;
   animation: felt 250ms ease-out;
 }
@@ -190,8 +185,6 @@
 }
 .shop h1 {
   font-size: 45px;
-  color: #fff3cf;
-  text-shadow: 0 0 15px #ffdc6444;
   margin-top: 8px;
 }
 .shop .slots {
@@ -200,9 +193,7 @@
 .shop .slots > * {
   height: 74px;
 }
-.shop .mini svg {
-  width: 42px;
-}
+
 .sale {
   display: flex;
   align-items: center;
@@ -232,24 +223,9 @@
   font-weight: 700;
   border-radius: 11px;
 }
-.offer strong {
-  font-size: 16px;
-  letter-spacing: -0.6px;
-}
-.offer svg {
-  width: 95%;
-  filter: drop-shadow(0 3px #d9a55d55);
-}
-.offer b {
-  color: #a51a3b;
-}
 .offer .price {
   width: 95%;
-  background: var(--gold);
-  padding: 7px;
   border-radius: 7px;
-  box-shadow: 0 3px var(--ink);
-  font-size: 16px;
 }
 .shop .primary {
   background: linear-gradient(#2e86de, #1261b4);
@@ -271,10 +247,7 @@
 .game dialog::backdrop {
   background: #07061dba;
 }
-.game dialog svg {
-  width: 98px;
-  margin: auto;
-}
+
 .game dialog p {
   color: var(--ink);
   font-size: 16px;
@@ -300,9 +273,6 @@
   .hud {
     padding: 9px;
   }
-  .offer strong {
-    font-size: 14px;
-  }
   .offer {
     font-size: 12px;
   }
@@ -318,9 +288,7 @@
   .battle .slots > * {
     height: 49px;
   }
-  .battle .mini svg {
-    width: 24px;
-  }
+
   .battle .paper {
     min-height: 138px;
   }
@@ -361,15 +329,11 @@
   .shop .slots > * {
     height: 60px;
   }
-  .shop .mini svg {
-    width: 32px;
-  }
+
   .shop .slots {
     margin: 7px auto 0;
   }
-  .offer svg {
-    max-width: 71px;
-  }
+
   .offer {
     grid-template-rows: 33px auto 48px 30px 40px;
   }
@@ -378,9 +342,6 @@
   }
   .battle.mcq:has(.next) .slots > * {
     height: 50px;
-  }
-  .battle.mcq:has(.next) .mini svg {
-    width: 25px;
   }
 }
 .game .battle:has(.keyboard) {
@@ -449,12 +410,7 @@
 .game dialog {
   background: radial-gradient(ellipse at 50% 39%, #fffdf9 10%, #fcf6e6 62%, #f3e5c9);
 }
-.offer svg {
-  filter: drop-shadow(0 3px #b3793633);
-}
-.mini .emblem-frame {
-  display: none;
-}
+
 @media (max-width: 355px) {
   .quick-plan {
     gap: 8px;
