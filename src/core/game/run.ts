@@ -419,7 +419,7 @@ export function softClearBlind(
   const nextRun: RunState = {
     ...runState,
     gold: runState.gold + goldEarned,
-    blindCleared: true,
+    blindCleared: runState.currentScore >= runState.targetScore,
     overtimeActive: false,
     batchQueue: [],
     delayedNewQueue: [],

@@ -500,6 +500,60 @@ describe('M8 Backup & CloudSync Compatibility', () => {
     );
   });
 
+  it('deduplicates same headword with different IDs across two devices and remaps cards & reviews', async () => {
+    const localDb = makeTestDb('dedup_local');
+    const remoteDb = makeTestDb('dedup_remote');
+
+    await localDb.words.put({
+      ...makeWord('local_word_1', 'Alleviate'),
+      posList: ['v.'],
+      senses: [{ pos: 'v.', zh: '减轻' }],
+      zh: 'v. 减轻',
+    });
+    await localDb.cards.put(makeCard('local_word_1', { reps: 1, stability: 2 }));
+    await localDb.reviews.put(makeReview('r_local_1', 'local_word_1', '2027-02-01', 1000));
+    await ensureProfile(localDb);
+
+    await remoteDb.words.put({
+      ...makeWord('remote_word_999', 'alleviate'),
+      posList: ['v.'],
+      senses: [{ pos: 'v.', zh: '缓解' }],
+      zh: 'v. 缓解',
+      tags: ['Writing'],
+    });
+    await remoteDb.cards.put(makeCard('remote_word_999', { reps: 3, stability: 15, shiny: true }));
+    await remoteDb.reviews.put(makeReview('r_remote_1', 'remote_word_999', '2027-02-02', 2000));
+    await ensureProfile(remoteDb);
+
+    const { json: remoteJson } = await createBackupPayload(remoteDb);
+    const adapter: CloudBackupAdapter = {
+      provider: 'gist',
+      async download() {
+        return remoteJson;
+      },
+      async upload() {
+        return { syncTs: 5555 };
+      },
+    };
+
+    const res = await bidirectionalSyncWithCloud(adapter, localDb);
+    expect(res.wordsCount).toBe(1);
+    expect(res.cardsCount).toBe(1);
+    expect(res.reviewsCount).toBe(2);
+
+    const words = await localDb.words.toArray();
+    expect(words).toHaveLength(1);
+    expect(words[0].id).toBe('local_word_1');
+    expect(words[0].zh).toContain('减轻');
+    expect(words[0].zh).toContain('缓解');
+
+    const reviews = await localDb.reviews.toArray();
+    expect(reviews.every((r) => r.wordId === 'local_word_1')).toBe(true);
+    const card = await localDb.cards.get('local_word_1');
+    expect(card?.shiny).toBe(true);
+    expect(card?.fsrs.reps).toBe(3);
+  });
+
   it('evaluateAchievementProgress is side-effect-free and caps progressRatio at 1', () => {
     const snap = computeAchievementSnapshot({
       reviews: [makeReview('r1', 'w1'), makeReview('r2', 'w1')],

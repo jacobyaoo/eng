@@ -52,7 +52,9 @@ export function calcTargetScore(items: ReadonlyArray<QueueItem>, blindType: Blin
   }
   const raw = baseSum * BLIND_DIFFICULTY_FACTOR[blindType];
   const rounded = Math.round(raw / 10) * 10;
-  return Math.max(BLIND_MIN_TARGET[blindType], rounded);
+  // Never set a target above what a 100%-correct no-Joker pass can score on 1–2 item blinds
+  const achievableFloor = Math.min(BLIND_MIN_TARGET[blindType], baseSum);
+  return Math.max(achievableFloor, Math.min(rounded, items.length < 3 ? baseSum : rounded));
 }
 
 /**

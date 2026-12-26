@@ -94,6 +94,7 @@ describe('M2-M3 Unmet blind loop: Overtime Wave & Soft Clear (no deduction, no f
     const soft = softClearBlind(run);
     expect(soft.goldEarned).toBe(2); // Small Blind softClearGold = 2 (full = 4)
     expect(soft.runState.gold).toBe(2);
+    expect(soft.runState.blindCleared).toBe(false);
     expect(soft.runState.phase).toBe('shop');
     expect(soft.runState.currentScore).toBe(10);
 

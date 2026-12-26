@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { read, utils } from 'xlsx';
 import {
+  detectHeaderField,
   parseDelimitedText,
   parseSpreadsheetBuffer,
   type ImportField,
@@ -25,33 +26,8 @@ const fields: ImportField[] = [
   'audioUrl',
   'freqRank',
 ];
-const aliases: Record<string, ImportField> = {
-  word: 'headword',
-  term: 'headword',
-  english: 'headword',
-  英文: 'headword',
-  單詞: 'headword',
-  单词: 'headword',
-  中文: 'zh',
-  意思: 'zh',
-  释义: 'zh',
-  釋義: 'zh',
-  chinese: 'zh',
-  meaning: 'zh',
-  definition: 'zh',
-  詞性: 'pos',
-  词性: 'pos',
-  sentence: 'example',
-  例句: 'example',
-  cloze: 'clozeSentence',
-  tag: 'tags',
-  unit: 'tags',
-  標籤: 'tags',
-  标签: 'tags',
-};
 function detect(label: string) {
-  const key = label.trim().toLowerCase().replace(/[ _-]/g, '');
-  return fields.find((f) => f.toLowerCase() === key) ?? aliases[key];
+  return detectHeaderField(label) ?? undefined;
 }
 type Source = {
   input: string | ArrayBuffer;

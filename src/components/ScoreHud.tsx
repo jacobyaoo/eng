@@ -16,6 +16,7 @@ export function useScore(
   const instant = speed === 'instant' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const steps = score?.steps ?? [];
   const started = useRef(false);
+  const played = useRef(0);
   useEffect(() => {
     if (!score?.correct) return;
     const last = score.steps.length - 1;
@@ -23,13 +24,17 @@ export function useScore(
     const pitch = Math.min(4, combo);
     if (!started.current && !muted) reward(pitch, true);
     started.current = true;
-    if (instant) setIndex(last);
+    if (instant) {
+      played.current = last;
+      setIndex(last);
+    }
     if (!duration || last < 1) return;
     const timers = score.steps.slice(1).map((_, i) =>
-      i + 1 <= index
+      i + 1 <= played.current
         ? undefined
         : window.setTimeout(
             () => {
+              played.current = Math.max(played.current, i + 1);
               setIndex((previous) => Math.max(previous, i + 1));
               if (!muted) reward(pitch + i + 1, true);
             },

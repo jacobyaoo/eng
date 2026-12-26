@@ -64,9 +64,9 @@ export interface ImportMergeResult {
 }
 
 const HEADER_ALIASES: Record<ImportField, string[]> = {
-  headword: ['headword', 'word', 'term', 'phrase', 'vocab', 'vocabulary', 'english', '单词', '词条', '英文'],
-  pos: ['pos', 'poslist', 'partofspeech', 'part_of_speech', 'part of speech', '词性'],
-  zh: ['zh', 'chinese', 'meaning', 'definition', 'def', 'translation', '中文', '释义', '意思'],
+  headword: ['headword', 'word', 'term', 'phrase', 'vocab', 'vocabulary', 'english', '单词', '單詞', '词条', '英文'],
+  pos: ['pos', 'poslist', 'partofspeech', 'part_of_speech', 'part of speech', '词性', '詞性'],
+  zh: ['zh', 'chinese', 'meaning', 'definition', 'def', 'translation', '中文', '释义', '釋義', '意思'],
   enDef: ['endef', 'en_def', 'englishdef', 'english_definition', '英文释义'],
   ipa: ['ipa', 'phonetic', 'pronunciation', '音标'],
   example: ['example', 'sentence', '例句'],
@@ -77,7 +77,7 @@ const HEADER_ALIASES: Record<ImportField, string[]> = {
   variants: ['variants', 'spellingvariants', 'aliases', '变体'],
   audioUrl: ['audiourl', 'audio_url', 'audio', '音频'],
   freqRank: ['freqrank', 'freq_rank', 'rank', 'frequency', '词频'],
-  tags: ['tags', 'tag', 'category', 'unit', 'label', '标签'],
+  tags: ['tags', 'tag', 'category', 'unit', 'label', '标签', '標籤'],
 };
 
 /**
@@ -458,7 +458,7 @@ function parseDelimitedGrid(text: string, delimiter: '\t' | ','): string[][] {
   return rows.filter((r) => r.some((c) => c.trim().length > 0));
 }
 
-function detectHeaderField(headerCell: string): ImportField | null {
+export function detectHeaderField(headerCell: string): ImportField | null {
   const normalized = headerCell.trim().toLowerCase().replace(/[\s_-]+/g, '');
   for (const [field, aliases] of Object.entries(HEADER_ALIASES) as Array<[ImportField, string[]]>) {
     if (aliases.some((alias) => alias.replace(/[\s_-]+/g, '') === normalized)) {

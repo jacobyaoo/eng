@@ -53,6 +53,11 @@ describe('M2-M3 Blinds: dynamic 30/35/35 splitting, Quick Blind < 9, and targetS
     const clozeTarget = calcTargetScore(makeItems(5, 'cloze'), 'small');
     expect(clozeTarget).toBeGreaterThan(dictTarget);
     expect(dictTarget).toBeGreaterThan(mcqTarget);
+
+    // 1-word and 2-word MCQ blinds must remain achievable without Jokers
+    expect(calcTargetScore(makeItems(1, 'mcq'), 'quick')).toBeLessThanOrEqual(10);
+    expect(calcTargetScore(makeItems(1, 'mcq'), 'boss')).toBeLessThanOrEqual(10);
+    expect(calcTargetScore(makeItems(2, 'mcq'), 'quick')).toBeLessThanOrEqual(20);
   });
 });
 

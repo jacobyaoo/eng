@@ -2,6 +2,7 @@ import { CloudSync } from '../components/CloudSync';
 import { BossPreview } from '../components/Exam';
 import { useState } from 'react';
 import { exportBackup, importBackupJson, requestPersistentStorage } from '../db/backup';
+import { ensureProfile } from '../db/database';
 import { savePreferences, type Library } from '../components/library';
 import { Icon } from '../components/Art';
 import type { AnimationSpeed } from '../types';
@@ -38,6 +39,14 @@ export default function SettingsPage({
     setProfile({ ...p, settings: { ...prefs, ...patch } });
   }
   async function save() {
+    if (p.paper4Start > p.paper4End) {
+      setMessage('Paper 4 end date must be on or after Paper 4 start date.');
+      return;
+    }
+    if (p.sprintStart > p.examDate) {
+      setMessage('Exam date must be on or after Sprint start date.');
+      return;
+    }
     setBusy(true);
     try {
       await savePreferences(p);
@@ -77,13 +86,11 @@ export default function SettingsPage({
     setBusy(true);
     try {
       const json = await file.text();
-      const data = JSON.parse(json);
-      if (!data.profile?.settings || !data.profile.examDate || !data.profile.sprintStart)
-        throw Error();
       const result = await importBackupJson(json);
       await requestPersistentStorage();
+      const normalized = await ensureProfile();
       await refresh();
-      setProfile(data.profile);
+      setProfile(normalized);
       setManual('');
       setMessage('');
       setStatus(
@@ -152,6 +159,13 @@ export default function SettingsPage({
               <input
                 required
                 type="date"
+                min={
+                  k === 'paper4End'
+                    ? p.paper4Start
+                    : k === 'examDate'
+                      ? p.sprintStart
+                      : undefined
+                }
                 max={
                   k === 'paper4Start'
                     ? p.paper4End

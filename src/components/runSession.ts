@@ -1,6 +1,11 @@
 import { rewards } from './challenges';
 import { db } from '../db/database';
-import { recordAnswer, markAsKnown, isRunStateStale } from '../core/engine';
+import {
+  recordAnswer,
+  recordAchievementProgress,
+  markAsKnown,
+  isRunStateStale,
+} from '../core/engine';
 import {
   rollShinyUpgrade,
   createShopState,
@@ -72,6 +77,14 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
       if (becameShiny) {
         result.card = upgrade.card;
         await db.cards.put(result.card);
+        const progress = await recordAchievementProgress();
+        result.profile = progress.profile;
+        if (progress.newlyUnlocked.length > 0) {
+          result.newlyUnlockedAchievements = [
+            ...(result.newlyUnlockedAchievements ?? []),
+            ...progress.newlyUnlocked,
+          ];
+        }
       }
     }
     const final = runState.handsRemaining === 0 && result;

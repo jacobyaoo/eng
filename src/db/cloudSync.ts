@@ -9,7 +9,7 @@ import type {
 } from '../types';
 import { isAchievementId } from '../core/achievements';
 import { getLogicalDay } from '../core/date';
-import { formatZhFromSenses } from '../core/import';
+import { formatZhFromSenses, normalizeHeadwordKey } from '../core/import';
 import { db, type WordDungeonDB } from './database';
 import {
   createBackupPayload,
@@ -316,17 +316,37 @@ export function mergeProfileForSync(localRaw: Profile, remoteRaw: Profile): Prof
   };
 }
 
-function mergeWordsForSync(localWords: ReadonlyArray<Word>, remoteWords: ReadonlyArray<Word>): Word[] {
+function mergeWordsForSync(
+  localWords: ReadonlyArray<Word>,
+  remoteWords: ReadonlyArray<Word>,
+): { words: Word[]; remoteIdMap: Map<string, string> } {
   const byId = new Map<string, Word>();
+  const idByHeadword = new Map<string, string>();
+  const remoteIdMap = new Map<string, string>();
+
   for (const w of localWords) {
     byId.set(w.id, { ...w });
+    const key = normalizeHeadwordKey(w.headword);
+    if (key && !idByHeadword.has(key)) {
+      idByHeadword.set(key, w.id);
+    }
   }
+
   for (const rw of remoteWords) {
-    const lw = byId.get(rw.id);
+    const key = normalizeHeadwordKey(rw.headword);
+    const matchedId = (key ? idByHeadword.get(key) : undefined) ?? (byId.has(rw.id) ? rw.id : undefined);
+    const lw = matchedId ? byId.get(matchedId) : undefined;
+
     if (!lw) {
       byId.set(rw.id, { ...rw });
+      if (key) {
+        idByHeadword.set(key, rw.id);
+      }
+      remoteIdMap.set(rw.id, rw.id);
       continue;
     }
+
+    remoteIdMap.set(rw.id, lw.id);
     const senseKeys = new Set(lw.senses.map((s) => `${s.pos.toLowerCase()}::${s.zh.trim()}`));
     const mergedSenses = [...lw.senses];
     for (const s of rw.senses) {
@@ -336,7 +356,7 @@ function mergeWordsForSync(localWords: ReadonlyArray<Word>, remoteWords: Readonl
         mergedSenses.push(s);
       }
     }
-    byId.set(rw.id, {
+    byId.set(lw.id, {
       ...lw,
       variants: mergeStringSet(lw.variants, rw.variants),
       posList: mergeStringSet(lw.posList, rw.posList),
@@ -353,7 +373,11 @@ function mergeWordsForSync(localWords: ReadonlyArray<Word>, remoteWords: Readonl
       ipa: lw.ipa || rw.ipa,
     });
   }
-  return Array.from(byId.values());
+
+  return {
+    words: Array.from(byId.values()),
+    remoteIdMap,
+  };
 }
 
 function getLastReviewMs(card: Card): number {
@@ -367,12 +391,18 @@ function getLastReviewMs(card: Card): number {
   return Number.isFinite(ts) ? ts : 0;
 }
 
-function mergeCardsForSync(localCards: ReadonlyArray<Card>, remoteCards: ReadonlyArray<Card>): Card[] {
+function mergeCardsForSync(
+  localCards: ReadonlyArray<Card>,
+  remoteCards: ReadonlyArray<Card>,
+  remoteIdMap: ReadonlyMap<string, string>,
+): Card[] {
   const byWordId = new Map<string, Card>();
   for (const c of localCards) {
     byWordId.set(c.wordId, c);
   }
-  for (const rc of remoteCards) {
+  for (const rawRc of remoteCards) {
+    const mappedWordId = remoteIdMap.get(rawRc.wordId) ?? rawRc.wordId;
+    const rc: Card = mappedWordId === rawRc.wordId ? rawRc : { ...rawRc, wordId: mappedWordId };
     const lc = byWordId.get(rc.wordId);
     if (!lc) {
       byWordId.set(rc.wordId, rc);
@@ -408,14 +438,19 @@ function mergeCardsForSync(localCards: ReadonlyArray<Card>, remoteCards: Readonl
 function mergeReviewsForSync(
   localReviews: ReadonlyArray<Review>,
   remoteReviews: ReadonlyArray<Review>,
+  remoteIdMap: ReadonlyMap<string, string>,
 ): Review[] {
   const byId = new Map<string, Review>();
   for (const r of localReviews) {
     byId.set(r.id, r);
   }
-  for (const r of remoteReviews) {
-    if (!byId.has(r.id)) {
-      byId.set(r.id, r);
+  for (const rawR of remoteReviews) {
+    if (!byId.has(rawR.id)) {
+      const mappedWordId = remoteIdMap.get(rawR.wordId) ?? rawR.wordId;
+      byId.set(
+        rawR.id,
+        mappedWordId === rawR.wordId ? rawR : { ...rawR, wordId: mappedWordId },
+      );
     }
   }
   return Array.from(byId.values()).sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id));
@@ -423,19 +458,22 @@ function mergeReviewsForSync(
 
 /**
  * Deterministically merges local and remote BackupPayloads for bidirectional cloud sync.
+ * Matches words by normalized headword key so identical vocab imported on two devices never duplicates,
+ * and remaps remote Card/Review wordIds accordingly.
  */
 export function mergeBackupPayloads(
   local: BackupPayload,
   remote: BackupPayload,
   now: Date = new Date(),
 ): BackupPayload {
+  const { words, remoteIdMap } = mergeWordsForSync(local.words, remote.words);
   return {
     version: Math.max(local.version, remote.version),
     exportedAt: now.toISOString(),
     logicalDay: getLogicalDay(now),
-    words: mergeWordsForSync(local.words, remote.words),
-    cards: mergeCardsForSync(local.cards, remote.cards),
-    reviews: mergeReviewsForSync(local.reviews, remote.reviews),
+    words,
+    cards: mergeCardsForSync(local.cards, remote.cards, remoteIdMap),
+    reviews: mergeReviewsForSync(local.reviews, remote.reviews, remoteIdMap),
     profile: mergeProfileForSync(local.profile, remote.profile),
     runState: local.runState ?? remote.runState ?? null,
   };

@@ -1,4 +1,4 @@
-import { createGitHubGistAdapter, mergeProfileForSync } from '../db/cloudSync';
+import { createGitHubGistAdapter, mergeBackupPayloads } from '../db/cloudSync';
 import {
   BACKUP_SCHEMA_VERSION,
   createBackupPayload,
@@ -73,6 +73,51 @@ export async function pullGist(adapter: CloudBackupAdapter) {
     !Number.isSafeInteger(incoming.profile?.xp)
   )
     throw invalid;
+
+  const incomingWordIds = new Set<string>();
+  for (const w of incoming.words) {
+    if (
+      !w.id ||
+      typeof w.id !== 'string' ||
+      incomingWordIds.has(w.id) ||
+      !w.headword ||
+      typeof w.zh !== 'string' ||
+      ![w.tags, w.variants, w.posList].every(
+        (a) => Array.isArray(a) && a.every((v) => typeof v === 'string'),
+      ) ||
+      !Array.isArray(w.senses)
+    )
+      throw invalid;
+    incomingWordIds.add(w.id);
+  }
+
+  const incomingCardIds = new Set<string>();
+  for (const c of incoming.cards) {
+    const f = c.fsrs;
+    if (
+      !incomingWordIds.has(c.wordId) ||
+      !Number.isFinite(Date.parse(String(f.due))) ||
+      !Number.isFinite(f.stability) ||
+      !Number.isInteger(f.reps) ||
+      ![0, 1, 2, 3].includes(f.state) ||
+      (f.last_review && !Number.isFinite(Date.parse(String(f.last_review))))
+    )
+      throw invalid;
+    incomingCardIds.add(c.wordId);
+  }
+  if ([...incomingWordIds].some((id) => !incomingCardIds.has(id))) throw invalid;
+
+  for (const r of incoming.reviews) {
+    if (
+      !incomingWordIds.has(r.wordId) ||
+      !r.id ||
+      !Number.isFinite(r.ts) ||
+      ![1, 2, 3].includes(r.rating) ||
+      !['mcq', 'dictation', 'cloze'].includes(r.mode)
+    )
+      throw invalid;
+  }
+
   await db.transaction('rw', db.tables, async () => {
     const { payload } = await createBackupPayload();
     if (
@@ -81,82 +126,19 @@ export async function pullGist(adapter: CloudBackupAdapter) {
       payload.runState.phase !== 'completed'
     )
       throw new SyncError('Finish your paused run before merging.');
-    const byName = new Map(payload.words.map((w) => [normalizeHeadwordKey(w.headword), w]));
-    const localIds = new Set(payload.words.map((w) => w.id));
-    const ids = new Map<string, string>();
+
+    // Reject conflicting word IDs that point to different headwords
+    const localHeadwordById = new Map(
+      payload.words.map((w) => [w.id, normalizeHeadwordKey(w.headword)]),
+    );
     for (const w of incoming.words) {
-      if (
-        !w.id ||
-        typeof w.id !== 'string' ||
-        ids.has(w.id) ||
-        !w.headword ||
-        typeof w.zh !== 'string' ||
-        ![w.tags, w.variants, w.posList].every(
-          (a) => Array.isArray(a) && a.every((v) => typeof v === 'string'),
-        ) ||
-        !Array.isArray(w.senses)
-      )
-        throw invalid;
-      const key = normalizeHeadwordKey(w.headword);
-      const local = byName.get(key);
-      if (!local) {
-        if (localIds.has(w.id)) throw invalid;
-        payload.words.push(w);
-        byName.set(key, w);
-        localIds.add(w.id);
-      } else local.tags = [...new Set([...local.tags, ...w.tags])];
-      ids.set(w.id, local?.id ?? w.id);
+      const existingKey = localHeadwordById.get(w.id);
+      if (existingKey && existingKey !== normalizeHeadwordKey(w.headword)) throw invalid;
     }
-    const cards = new Map(payload.cards.map((c) => [c.wordId, c]));
-    for (const c of incoming.cards) {
-      const wordId = ids.get(c.wordId);
-      const f = c.fsrs;
-      if (
-        !wordId ||
-        !Number.isFinite(Date.parse(String(f.due))) ||
-        !Number.isFinite(f.stability) ||
-        !Number.isInteger(f.reps) ||
-        ![0, 1, 2, 3].includes(f.state) ||
-        (f.last_review && !Number.isFinite(Date.parse(String(f.last_review))))
-      )
-        throw invalid;
-      const prev = cards.get(wordId);
-      if (
-        !prev ||
-        (!prev.knownSkipped &&
-          new Date(f.last_review ?? 0).getTime() > (prev.fsrs.last_review?.getTime() ?? 0))
-      ) {
-        cards.set(wordId, { ...c, wordId, shiny: c.shiny || !!prev?.shiny });
-      } else if (c.shiny) {
-        prev.shiny = true;
-      }
-    }
-    if ([...ids.values()].some((id) => !cards.has(id))) throw invalid;
-    payload.cards = [...cards.values()];
-    const reviews = new Map(payload.reviews.map((r) => [r.id, r]));
-    for (const r of incoming.reviews) {
-      const wordId = ids.get(r.wordId);
-      if (
-        !wordId ||
-        !r.id ||
-        !Number.isFinite(r.ts) ||
-        ![1, 2, 3].includes(r.rating) ||
-        !['mcq', 'dictation', 'cloze'].includes(r.mode)
-      )
-        throw invalid;
-      const existing = reviews.get(r.id);
-      if (
-        existing &&
-        (existing.wordId !== wordId || existing.ts !== r.ts || existing.rating !== r.rating)
-      )
-        throw invalid;
-      if (!existing) reviews.set(r.id, { ...r, wordId });
-    }
-    payload.reviews = [...reviews.values()];
-    const mergedProfile = mergeProfileForSync(payload.profile, incoming.profile);
-    mergedProfile.level = calcLevelFromXp(mergedProfile.xp);
-    mergedProfile.cloudBackup = { provider: 'gist', lastSyncTs: Date.now() };
-    payload.profile = mergedProfile;
-    await importBackupJson(JSON.stringify(payload));
+
+    const merged = mergeBackupPayloads(payload, incoming);
+    merged.profile.level = calcLevelFromXp(merged.profile.xp);
+    merged.profile.cloudBackup = { provider: 'gist', lastSyncTs: Date.now() };
+    await importBackupJson(JSON.stringify(merged));
   });
 }

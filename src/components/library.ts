@@ -1,5 +1,5 @@
 import { db, ensureProfile } from '../db/database';
-import { getMastery } from '../core/engine';
+import { getMasteryLevel } from '../core/mastery';
 import type { Profile, QuestionMode, TodayQueueResult, Word } from '../types';
 
 // The contract exposes the singleton tables but no list or preferences facade.
@@ -8,9 +8,7 @@ export async function readLibrary() {
   return db.transaction('r', db.words, db.cards, async () => {
     const words = await db.words.orderBy('headword').toArray();
     const cards = new Map((await db.cards.toArray()).map((card) => [card.wordId, card]));
-    const mastery = new Map(
-      await Promise.all(words.map(async (w) => [w.id, await getMastery(w.id)] as const)),
-    );
+    const mastery = new Map(words.map((w) => [w.id, getMasteryLevel(cards.get(w.id))] as const));
     const available = new Set(words.flatMap((w) => w.tags));
     const priority = ['Speaking', 'Writing-HighFreq'].filter((t) => available.delete(t));
     const tags = [...priority, ...Array.from(available).sort()];
