@@ -2,13 +2,15 @@ import { OfflineNotice } from '../components/Offline';
 import { BossBanner } from '../components/Exam';
 import {
   getExamMilestoneState,
-  splitQueueIntoBlinds,
+  planBlinds,
+  getRemainingRunQueue,
+  buildPaper4SpeakingSprint,
   loadRunState,
   resumeOrRefreshRun,
   startDailyRun,
 } from '../core/game';
 import type { RunState } from '../types';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { getTodayQueue } from '../core/engine';
 import { diffLogicalDays } from '../core/date';
 import { shouldRemindBackup } from '../db/backup';
@@ -76,6 +78,7 @@ export default function HomePage({
           setQueue(q);
           setWon(
             saved?.logicalDay === day &&
+              saved.isUltimateBoss === true &&
               saved.phase === 'completed' &&
               !!saved.blinds?.length &&
               !!saved.blindCleared,
@@ -95,7 +98,10 @@ export default function HomePage({
     };
   }, [tag, library, day]);
   const resume = paused && (paused.activeTagFilter?.[0] ?? '') === tag;
-  const plans = resume ? paused.blinds : splitQueueIntoBlinds(queue?.batchQueue ?? []);
+  const plans = resume ? paused.blinds : queue && planBlinds(queue);
+  const remaining = resume ? getRemainingRunQueue(paused) : queue?.batchQueue;
+  const reviewsLeft = remaining?.filter((item) => item.kind === 'due').length;
+  const newLeft = remaining && remaining.length - (reviewsLeft ?? 0);
   const quick = plans?.length === 1 ? plans[0] : undefined;
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
@@ -113,6 +119,18 @@ export default function HomePage({
   const due = shouldRemindBackup(p);
   const age = p.lastBackupDay && queue ? diffLogicalDays(p.lastBackupDay, queue.logicalDay) : 0;
   const oralTag = tags.find((t) => t.toLowerCase() === 'speaking');
+  const speakingStats = useMemo(
+    () =>
+      speaking && oralTag
+        ? buildPaper4SpeakingSprint({
+            words,
+            cards: [...library.cards.values()],
+            profile: p,
+            speakingTag: oralTag,
+          })
+        : null,
+    [speaking, oralTag, library, words, p],
+  );
   async function enter(deck = tag) {
     setBusy(true);
     setError('');
@@ -167,7 +185,7 @@ export default function HomePage({
     <div className="home">
       <OfflineNotice />
       {exam === 1 ? (
-        <BossBanner won={won} />
+        <BossBanner won={won || p.bossClearedDay === day} />
       ) : (
         <section className="banner">
           <div className="relative">
@@ -193,6 +211,12 @@ export default function HomePage({
             <Icon name="sound" size={34} />
             <b>
               <small>PAPER 4 · SPEAKING</small>Practise speaking words
+              {speakingStats && (
+                <span>
+                  {speakingStats.masteredCount} / {speakingStats.totalSpeakingWords} at Eagle or
+                  Crown · {speakingStats.readinessPercent}%
+                </span>
+              )}
             </b>
             <Icon name="arrow" />
           </button>
@@ -217,7 +241,7 @@ export default function HomePage({
       )}
       <section className={'panel run-panel' + (queue?.isSprint ? ' sprint' : '')}>
         <div className="row">
-          {queue?.isSprint ? (
+          {!empty && queue?.isSprint ? (
             <h2 className="sprint-tag">
               <Icon name="flame" />
               SPRINT · WEAK WORDS
@@ -233,21 +257,29 @@ export default function HomePage({
           ) : (
             <b className="gold flex items-center gap-1">
               <Icon name="clock" size={17} />
-              {queue ? '~' + minutes(queue) + ' min' : '…'}
+              {remaining ? '~' + minutes(remaining) + ' min' : '…'}
             </b>
           )}
         </div>
         {!empty && (
           <p>
-            {queue?.dueQueue.length ?? '–'} reviews　·　{queue?.newQueue.length ?? '–'} new words
+            {reviewsLeft ?? '–'} {reviewsLeft === 1 ? 'review' : 'reviews'}　·　{newLeft ?? '–'} new{' '}
+            {newLeft === 1 ? 'word' : 'words'}
+            {resume ? ' left' : ''}
           </p>
         )}
-        {queue?.isSprint && <p className="gold">New words paused · Weakest first</p>}
+        {!empty && queue?.isSprint && (
+          <p className="gold">
+            {quick?.isUltimateBoss
+              ? 'Weakest first · +2 Mult without a hint'
+              : 'New words paused · Weakest first'}
+          </p>
+        )}
         {quick ? (
           <div className="quick-plan">
-            <Chip symbol={exam === 1 ? 'skull' : 'spade'} />
+            <Chip symbol={quick.isUltimateBoss ? 'skull' : 'spade'} />
             <div>
-              <h2>{exam === 1 ? 'ULTIMATE BOSS' : 'QUICK BLIND'}</h2>
+              <h2>{quick.isUltimateBoss ? 'ULTIMATE BOSS' : 'QUICK BLIND'}</h2>
               <small>
                 One round · {quick.items.length} {quick.items.length === 1 ? 'word' : 'words'}
               </small>

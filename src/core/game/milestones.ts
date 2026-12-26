@@ -8,6 +8,7 @@ import type {
   QueueItem,
   RunState,
   Word,
+  TodayQueueResult,
 } from '../../types';
 import { addLogicalDays, diffLogicalDays, getLogicalDay } from '../date';
 import { isCardUnlearned } from '../countdown';
@@ -19,7 +20,7 @@ import {
   pickDefaultModeForCard,
 } from '../scheduler';
 import { calcTargetScore } from './blinds';
-import { ACTIVE_RUN_ID } from './run';
+import { createRunFromBlinds } from './planning';
 
 export const SHINY_ELIGIBLE_MIN_INTERVAL_DAYS = 21;
 export const SHINY_ROLL_CHANCE = 0.05;
@@ -245,6 +246,10 @@ export function buildUltimateBossBlind(params: {
     };
   });
 
+  return makeUltimateBossPlan(items, bossTwist);
+}
+
+function makeUltimateBossPlan(items: QueueItem[], bossTwist: BossTwist): BlindPlan {
   const targetScore = calcTargetScore(items, 'boss');
 
   return {
@@ -281,33 +286,29 @@ export function createUltimateBossRunState(params: {
     now,
   });
 
-  return {
-    id: ACTIVE_RUN_ID,
+  return createRunFromBlinds(logicalDay, bossPlan.items.length ? [bossPlan] : [], {
     seed: params.seed ?? `${logicalDay}-ultimate-boss`,
-    logicalDay,
-    ante: 1,
-    blindIndex: 0,
-    blindType: 'boss',
-    targetScore: bossPlan.targetScore,
-    currentScore: 0,
-    handsRemaining: bossPlan.items.length,
-    gold: 0,
-    jokers: [],
-    batchQueue: [...bossPlan.items],
-    delayedNewQueue: [],
-    marked: [],
-    combo: 0,
-    bestCombo: 0,
-    phase: bossPlan.items.length > 0 ? 'playing' : 'completed',
-    blinds: bossPlan.items.length > 0 ? [bossPlan] : [],
-    safetyNetUsedInBlind: false,
-    overtimeActive: false,
-    blindCleared: bossPlan.items.length === 0,
-    shop: null,
-    totalScore: 0,
-    wordsAnswered: 0,
-    isUltimateBoss: true,
-    bossTwist: bossPlan.bossTwist,
+  });
+}
+
+/**
+ * The scheduled event must respect tags, the daily cap, earlier answers and
+ * the sprint freeze on new words. Unlike rehearsal, it never pads the round
+ * with new or not-yet-due cards. buildTodayQueue already sorts by weakness.
+ */
+export function buildDailyQueue(params: Parameters<typeof buildTodayQueue>[0]): TodayQueueResult {
+  const queue = buildTodayQueue(params);
+  if (queue.logicalDay !== addLogicalDays(params.profile.examDate, -1)) return queue;
+  const items = queue.dueQueue.slice(0, ULTIMATE_BOSS_MAX_WORDS);
+  return {
+    ...queue,
+    isSprint: true,
+    dueQueue: items,
+    cappedDueCount: items.length,
+    batchQueue: items,
+    newQueue: [],
+    newPerDay: 0,
+    ultimateBoss: items.length ? makeUltimateBossPlan(items, 'no_hints_bonus') : undefined,
   };
 }
 

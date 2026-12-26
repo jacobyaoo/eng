@@ -1,5 +1,4 @@
 import { BossBanner } from '../components/Exam';
-import { diffLogicalDays } from '../core/date';
 import { useEffect, useRef, useState } from 'react';
 import { isRunStateStale } from '../core/engine';
 import {
@@ -67,9 +66,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
       exit().catch(() => setError('Could not return home. Please retry.'));
   }
   const plan = run.blinds?.[run.blindIndex];
-  const ultimate =
-    diffLogicalDays(run.logicalDay, library.profile.examDate) === 1 &&
-    run.blindIndex === (run.blinds?.length ?? 0) - 1;
+  const ultimate = run.isUltimateBoss === true;
   const { item } = popNextRunItem(run);
   const word = library.words.find((w) => w.id === item?.wordId);
   const allCards = [...cards.values()];
@@ -230,6 +227,8 @@ function Turn({
   const level = feedback?.result.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
   const enhancement = feedback?.hand.scoreBreakdown.enhancement ?? resolveCardEnhancement(card);
   const foil = enhancement !== 'none';
+  const shiny = card?.shiny;
+  const discovered = feedback?.result.becameShiny;
   const current =
     view.done && settled
       ? {
@@ -305,6 +304,8 @@ function Turn({
         className={
           'paper ' +
           (foil ? 'foil ' : '') +
+          (shiny ? 'shiny ' : '') +
+          (discovered ? 'discovered ' : '') +
           (feedback ? (feedback.correct ? 'won' : 'lost') : !label && showWord ? 'tilt' : '')
         }
       >
@@ -313,7 +314,11 @@ function Turn({
             <Sprite name={level} />
             {title}
           </b>
-          {foil && <span>✦ {enhancement === 'foil' ? 'Foil' : 'Polychrome'}</span>}
+          {(foil || shiny) && (
+            <span className="edition">
+              ✦ {shiny ? 'Shiny' : enhancement === 'foil' ? 'Foil' : 'Polychrome'}
+            </span>
+          )}
           {showWord && (
             <button className="icon" aria-label="Play pronunciation" onClick={listen}>
               <Icon name="sound" />
@@ -486,6 +491,7 @@ function Turn({
       {feedback && (
         <div className="stack text-center">
           <b role="status" className={feedback.correct ? 'success' : 'miss'}>
+            {discovered && <span className="shiny-reward">✦ Shiny unlocked!</span>}
             {feedback.correct ? '✓ Correct' : '✕ Incorrect'}　+{feedback.result.xpEarned} XP
             {feedback.result.rating === 2 ? ' · Hard' : ''}
           </b>

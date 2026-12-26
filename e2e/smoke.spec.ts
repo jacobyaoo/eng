@@ -183,10 +183,16 @@ test('exam eve clear earns the badge and survives reload', async ({ page }) => {
   await expect(page.locator('.game-head')).toContainText('ULTIMATE BOSS');
   await page.getByLabel('Spelling').fill('stationary');
   await page.getByLabel('Spelling').press('Enter');
+  await expect(page.locator('.twist')).toContainText('No hint bonus · +2 Mult');
+  await expect(page.locator('.counter.mult b')).toHaveText('3');
   await page.getByText('FINISH RUN').click();
   await expect(page.locator('.victory')).toBeVisible();
   await page.reload();
   await expect(page.locator('.home .victory')).toBeVisible();
+  const after = await backup(page);
+  expect(after.runState?.isUltimateBoss).toBe(true);
+  expect(after.runState?.totalScore).toBe(93);
+  expect(after.profile.bossClearedDay).toBe('2027-04-08');
 });
 
 test('Starter actions stay clear of navigation on phones and desktop', async ({ page }) => {

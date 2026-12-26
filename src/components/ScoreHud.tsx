@@ -59,11 +59,13 @@ export function useScore(
     )
     .filter(Boolean)
     .join(' ');
+  const bossBonus = steps.find((step) => step.source === 'boss_twist:no_hints_bonus');
   return {
     chips,
     mult,
     done,
     current,
+    bossBonus: bossBonus?.multDelta,
     caption: score?.safetyNetTriggered
       ? 'Safety Net · Combo saved'
       : score?.correct
@@ -134,6 +136,13 @@ export function ScoreHud({
         </div>
         <progress aria-label="Blind score" value={run.currentScore} max={run.targetScore} />
       </section>
+      {ultimate && run.bossTwist === 'no_hints_bonus' && (
+        <small className="twist">
+          {view.bossBonus
+            ? '✦ No hint bonus · +' + view.bossBonus + ' Mult'
+            : 'No hint · +2 Mult on a correct answer'}
+        </small>
+      )}
       <MiniJokers run={run} lit={view.current?.source} />
       <div className="row queue-line">
         <small>

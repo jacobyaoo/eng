@@ -9,16 +9,16 @@ import type {
   ScoreBreakdown,
   TodayQueueResult,
 } from '../../types';
-import { db, type WordDungeonDB } from '../../db/database';
-import { getLogicalDay, isRunStateStale } from '../date';
+import { db, ensureProfile, type WordDungeonDB } from '../../db/database';
+import { addLogicalDays, getLogicalDay, isRunStateStale } from '../date';
 import { createLearningEngine } from '../engine';
 import { getAllowedModes, getMasteryLevel } from '../mastery';
 import { enqueueDelayedNewWord, popNextQueueItem } from '../scheduler';
-import { splitQueueIntoBlinds } from './blinds';
+import { ACTIVE_RUN_ID, createRunFromBlinds, planBlinds } from './planning';
 import { evaluateHandScore } from './scoring';
 import { createShopState, type ShopFilterContext } from './shop';
 
-export const ACTIVE_RUN_ID = 'active';
+export { ACTIVE_RUN_ID, planBlinds };
 
 export interface SettledRunSummary {
   logicalDay: string;
@@ -91,67 +91,10 @@ export function createInitialRunState(
   queueResult: TodayQueueResult,
   options: { seed?: string; ante?: number } = {},
 ): RunState {
-  const blinds = splitQueueIntoBlinds(queueResult.batchQueue);
-  const firstBlind = blinds[0] ?? null;
-  const seed = options.seed ?? `${queueResult.logicalDay}-${Math.random().toString(36).slice(2, 8)}`;
-
-  if (!firstBlind) {
-    return {
-      id: ACTIVE_RUN_ID,
-      seed,
-      logicalDay: queueResult.logicalDay,
-      ante: options.ante ?? 1,
-      blindIndex: 0,
-      blindType: 'quick',
-      targetScore: 0,
-      currentScore: 0,
-      handsRemaining: 0,
-      gold: 0,
-      jokers: [],
-      batchQueue: [],
-      delayedNewQueue: [],
-      marked: [],
-      combo: 0,
-      bestCombo: 0,
-      activeTagFilter: queueResult.activeTagFilter,
-      phase: 'completed',
-      blinds: [],
-      safetyNetUsedInBlind: false,
-      overtimeActive: false,
-      blindCleared: true,
-      shop: null,
-      totalScore: 0,
-      wordsAnswered: 0,
-    };
-  }
-
-  return {
-    id: ACTIVE_RUN_ID,
-    seed,
-    logicalDay: queueResult.logicalDay,
-    ante: options.ante ?? 1,
-    blindIndex: 0,
-    blindType: firstBlind.blindType,
-    targetScore: firstBlind.targetScore,
-    currentScore: 0,
-    handsRemaining: firstBlind.items.length,
-    gold: 0,
-    jokers: [],
-    batchQueue: [...firstBlind.items],
-    delayedNewQueue: [],
-    marked: [],
-    combo: 0,
-    bestCombo: 0,
+  return createRunFromBlinds(queueResult.logicalDay, planBlinds(queueResult), {
+    ...options,
     activeTagFilter: queueResult.activeTagFilter,
-    phase: 'playing',
-    blinds,
-    safetyNetUsedInBlind: false,
-    overtimeActive: false,
-    blindCleared: false,
-    shop: null,
-    totalScore: 0,
-    wordsAnswered: 0,
-  };
+  });
 }
 
 export interface ApplyHandInput {
@@ -502,7 +445,20 @@ export function createRunManager(database: WordDungeonDB = db): RunManager {
 
   async function saveRunState(runState: RunState): Promise<RunState> {
     const withId: RunState = { ...runState, id: ACTIVE_RUN_ID };
-    await database.runState.put(withId);
+    if (runState.isUltimateBoss && runState.phase === 'completed' &&
+        runState.blindCleared && runState.wordsAnswered && runState.blinds?.length) {
+      // Award the badge in the same write as the final hand, even if the user
+      // closes the tab before viewing the result screen.
+      await database.transaction('rw', database.runState, database.profile, async () => {
+        const profile = await ensureProfile(database);
+        if (addLogicalDays(profile.examDate, -1) === runState.logicalDay) {
+          await database.profile.update(profile.id, { bossClearedDay: runState.logicalDay });
+        }
+        await database.runState.put(withId);
+      });
+    } else {
+      await database.runState.put(withId);
+    }
     return withId;
   }
 

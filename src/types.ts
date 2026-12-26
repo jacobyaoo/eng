@@ -81,6 +81,7 @@ export interface Profile {
   freezeCards: number;
   lastCompletedDay: string | null;
   lastBackupDay: string | null;
+  bossClearedDay?: string;
   lastFreezeGrantWeek?: string | null;
   storagePersisted?: boolean;
   cloudBackup?: CloudBackupConfig;
@@ -240,6 +241,7 @@ export interface QueueOptions {
 }
 
 export interface TodayQueueResult {
+  ultimateBoss?: BlindPlan;
   logicalDay: string;
   dueQueue: QueueItem[];
   newQueue: QueueItem[];
@@ -273,6 +275,7 @@ export interface RecordAnswerResult {
   masteryAfter: MasteryLevel;
   card: Card;
   review: Review | null;
+  becameShiny: boolean;
   streakUpdated: boolean;
   profile: Profile;
 }

@@ -78,8 +78,9 @@ export function BossPreview() {
           <h2>EXAM EVE · PREVIEW</h2>
           <BossBanner />
           <p>
-            Finish the last blind on the day before Papers 1 &amp; 2 to earn this badge. Previewing
-            it won’t affect your progress.
+            The day before Papers 1 &amp; 2, face up to 18 of your weakest due words. Earn +2 Mult
+            for each correct answer without a hint. Finish the round to earn the badge. This preview
+            leaves your progress untouched.
           </p>
           <BossBanner won />
           <button className="secondary" type="button" onClick={() => ref.current?.close()}>
