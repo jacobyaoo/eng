@@ -1,7 +1,13 @@
 import { CloudSync } from '../components/CloudSync';
 import { BossPreview } from '../components/Exam';
 import { useState } from 'react';
-import { exportBackup, importBackupJson, requestPersistentStorage } from '../db/backup';
+import { ensureProfile } from '../db/database';
+import {
+  BackupValidationError,
+  exportBackup,
+  importBackupJson,
+  requestPersistentStorage,
+} from '../db/backup';
 import { savePreferences, type Library } from '../components/library';
 import { Icon } from '../components/Art';
 import type { AnimationSpeed } from '../types';
@@ -54,7 +60,7 @@ export default function SettingsPage({
     setStatus('');
     setManual('');
     try {
-      const res = await exportBackup();
+      const res = await exportBackup(undefined, { copyToClipboardOnFallback: false });
       if (res.method === 'manual') setManual(res.json);
       setStatus(
         res.method === 'manual'
@@ -70,27 +76,43 @@ export default function SettingsPage({
     }
   }
   async function restore(file: File) {
-    if (
-      !confirm('Replace all words, reviews and settings with this backup? This cannot be undone.')
-    )
-      return;
+    if (busy) return;
     setBusy(true);
+    setStatus('Checking backup…');
     try {
-      const json = await file.text();
-      const data = JSON.parse(json);
-      if (!data.profile?.settings || !data.profile.examDate || !data.profile.sprintStart)
-        throw Error();
-      const result = await importBackupJson(json);
-      await requestPersistentStorage();
-      await refresh();
-      setProfile(data.profile);
+      const result = await importBackupJson(await file.text(), undefined, (summary) =>
+        confirm(
+          [
+            'Restore the backup from ' + new Date(summary.exportedAt).toLocaleString() + '?',
+            summary.wordsCount +
+              ' words · ' +
+              summary.reviewsCount +
+              ' reviews' +
+              (summary.hasRun ? ' · saved run' : ''),
+            'This replaces all local words, reviews, settings and the current run. This cannot be undone.',
+          ].join('\n\n'),
+        ),
+      );
       setManual('');
       setMessage('');
-      setStatus(
-        'Restored ' + result.wordsCount + ' words and ' + result.reviewsCount + ' reviews.',
-      );
-    } catch {
-      setStatus('Could not restore. Check the backup file.');
+      try {
+        await requestPersistentStorage();
+        await refresh();
+        setProfile(await ensureProfile());
+        setStatus(
+          'Restored ' + result.wordsCount + ' words and ' + result.reviewsCount + ' reviews.',
+        );
+      } catch {
+        setStatus('Backup restored. Reload the app to refresh your word bank.');
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError')
+        setStatus('Restore cancelled. Local data is unchanged.');
+      else
+        setStatus(
+          (err instanceof BackupValidationError ? err.message : 'Could not restore this backup.') +
+            ' Local data is unchanged.',
+        );
     } finally {
       setBusy(false);
     }

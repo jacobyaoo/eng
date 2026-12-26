@@ -2,7 +2,8 @@ import type { Card, CloudBackupProvider, Profile, Review, RunState, Word } from 
 import { diffLogicalDays, getLogicalDay } from '../core/date';
 import { db, ensureProfile, type WordDungeonDB } from './database';
 
-export const BACKUP_SCHEMA_VERSION = 1;
+import { BACKUP_SCHEMA_VERSION, parseBackupJson } from './backupValidation';
+export { BACKUP_SCHEMA_VERSION, parseBackupJson, BackupValidationError } from './backupValidation';
 export const BACKUP_REMINDER_DAYS = 7;
 
 export interface BackupPayload {
@@ -106,10 +107,7 @@ export async function requestPersistentStorage(
   }
 
   const profile = await ensureProfile(database);
-  await database.profile.put({
-    ...profile,
-    storagePersisted: persisted,
-  });
+  await database.profile.update(profile.id, { storagePersisted: persisted });
 
   return { supported: true, persisted };
 }
@@ -135,12 +133,13 @@ export async function copyBackupJsonToClipboard(
   json: string,
   env: BackupEnvironment = getDefaultEnvironment(),
 ): Promise<boolean> {
-  const writeText = env.navigator?.clipboard?.writeText;
+  const clipboard = env.navigator?.clipboard;
+  const writeText = clipboard?.writeText;
   if (typeof writeText !== 'function') {
     return false;
   }
   try {
-    await writeText(json);
+    await writeText.call(clipboard, json);
     return true;
   } catch {
     return false;
@@ -155,13 +154,21 @@ export async function createBackupPayload(
   now: Date = new Date(),
 ): Promise<{ payload: BackupPayload; json: string; filename: string }> {
   const logicalDay = getLogicalDay(now);
-  const [words, cards, reviews, profile, runStates] = await Promise.all([
-    database.words.toArray(),
-    database.cards.toArray(),
-    database.reviews.toArray(),
-    ensureProfile(database),
-    database.runState.toArray(),
-  ]);
+  const { id } = await ensureProfile(database);
+  // All five tables must describe the same committed hand, even with another tab open.
+  const [words, cards, reviews, profile, runStates] = await database.transaction(
+    'r',
+    database.tables,
+    () =>
+      Promise.all([
+        database.words.toArray(),
+        database.cards.toArray(),
+        database.reviews.toArray(),
+        database.profile.get(id),
+        database.runState.toArray(),
+      ]),
+  );
+  if (!profile) throw new Error('Missing profile.');
 
   const payload: BackupPayload = {
     version: BACKUP_SCHEMA_VERSION,
@@ -204,18 +211,20 @@ export async function exportBackup(
   const { json, filename, payload } = await createBackupPayload(database, now);
   const nav = env.navigator;
 
-  const markBackedUp = async () => {
-    await database.profile.put({
-      ...payload.profile,
-      lastBackupDay: payload.logicalDay,
-    });
-  };
+  const markBackedUp = () =>
+    database.profile.update(payload.profile.id, { lastBackupDay: payload.logicalDay });
+  function canShare(file: File) {
+    try {
+      return nav?.canShare?.({ files: [file] }) ?? true;
+    } catch {
+      return false;
+    }
+  }
 
   // Tier 1: navigator.share with application/json File
   if (nav && typeof nav.share === 'function' && typeof File !== 'undefined') {
     const jsonFile = new File([json], filename, { type: 'application/json' });
-    const canShareJson =
-      typeof nav.canShare === 'function' ? nav.canShare({ files: [jsonFile] }) : true;
+    const canShareJson = canShare(jsonFile);
     if (canShareJson) {
       try {
         await nav.share({
@@ -240,8 +249,7 @@ export async function exportBackup(
     // Tier 2: navigator.share with text/plain File (.json.txt)
     const txtFilename = `${filename}.txt`;
     const textFile = new File([json], txtFilename, { type: 'text/plain' });
-    const canShareText =
-      typeof nav.canShare === 'function' ? nav.canShare({ files: [textFile] }) : true;
+    const canShareText = canShare(textFile);
     if (canShareText) {
       try {
         await nav.share({
@@ -265,7 +273,12 @@ export async function exportBackup(
   }
 
   // Tier 3: Blob download + clipboard copy helper
-  const downloaded = env.triggerBlobDownload ? env.triggerBlobDownload(json, filename) : false;
+  let downloaded = false;
+  try {
+    downloaded = env.triggerBlobDownload?.(json, filename) ?? false;
+  } catch {
+    /* A blocked download can still fall back to a manual copy. */
+  }
   const copiedToClipboard = copyOnFallback ? await copyBackupJsonToClipboard(json, env) : false;
 
   if (downloaded || copiedToClipboard) {
@@ -280,84 +293,48 @@ export async function exportBackup(
   };
 }
 
-function hydrateCardDates(card: Card): Card {
-  return {
-    ...card,
-    fsrs: {
-      ...card.fsrs,
-      due: card.fsrs.due instanceof Date ? card.fsrs.due : new Date(card.fsrs.due),
-      last_review:
-        card.fsrs.last_review === undefined
-          ? undefined
-          : card.fsrs.last_review instanceof Date
-            ? card.fsrs.last_review
-            : new Date(card.fsrs.last_review),
-    },
-  };
+export interface BackupSummary {
+  exportedAt: string;
+  logicalDay: string;
+  wordsCount: number;
+  reviewsCount: number;
+  hasRun: boolean;
 }
 
-/**
- * Validates and imports a backup JSON string into Dexie atomically.
- */
+/** Validate first, then optionally ask for confirmation before replacing any data. */
 export async function importBackupJson(
   jsonText: string,
   database: WordDungeonDB = db,
+  confirmRestore?: (summary: BackupSummary) => boolean,
 ): Promise<{ wordsCount: number; cardsCount: number; reviewsCount: number }> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    throw new Error('Invalid backup JSON: failed to parse JSON.');
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Invalid backup JSON: payload must be an object.');
-  }
-
-  const payload = parsed as Partial<BackupPayload>;
+  const payload = parseBackupJson(jsonText);
+  const { words, cards, reviews, profile, runState } = payload;
   if (
-    typeof payload.version !== 'number' ||
-    !Array.isArray(payload.words) ||
-    !Array.isArray(payload.cards) ||
-    !Array.isArray(payload.reviews) ||
-    !payload.profile
-  ) {
-    throw new Error('Invalid backup JSON: missing required tables or version.');
-  }
-
-  const hydratedCards = payload.cards.map(hydrateCardDates);
-
-  await database.transaction(
-    'rw',
-    [database.words, database.cards, database.reviews, database.profile, database.runState],
-    async () => {
-      await database.words.clear();
-      await database.cards.clear();
-      await database.reviews.clear();
-      await database.profile.clear();
-      await database.runState.clear();
-
-      if (payload.words!.length > 0) {
-        await database.words.bulkPut(payload.words!);
-      }
-      if (hydratedCards.length > 0) {
-        await database.cards.bulkPut(hydratedCards);
-      }
-      if (payload.reviews!.length > 0) {
-        await database.reviews.bulkPut(payload.reviews!);
-      }
-      await database.profile.put(payload.profile!);
-      if (payload.runState) {
-        await database.runState.put(payload.runState);
-      }
-    },
-  );
-
-  return {
-    wordsCount: payload.words.length,
-    cardsCount: hydratedCards.length,
-    reviewsCount: payload.reviews.length,
-  };
+    confirmRestore &&
+    !confirmRestore({
+      exportedAt: payload.exportedAt,
+      logicalDay: payload.logicalDay,
+      wordsCount: words.length,
+      reviewsCount: reviews.length,
+      hasRun: !!runState && runState.phase !== 'completed',
+    })
+  )
+    throw new DOMException('Restore cancelled', 'AbortError');
+  await database.transaction('rw', database.tables, async () => {
+    await Promise.all([
+      database.words.clear(),
+      database.cards.clear(),
+      database.reviews.clear(),
+      database.profile.clear(),
+      database.runState.clear(),
+    ]);
+    await database.words.bulkAdd(words);
+    await database.cards.bulkAdd(cards);
+    await database.reviews.bulkAdd(reviews);
+    await database.profile.add(profile);
+    if (runState) await database.runState.add(runState);
+  });
+  return { wordsCount: words.length, cardsCount: cards.length, reviewsCount: reviews.length };
 }
 
 /**
@@ -371,8 +348,7 @@ export async function syncBackupToCloud(
 ): Promise<{ syncTs: number; remoteId?: string }> {
   const { json, payload } = await createBackupPayload(database, now);
   const result = await adapter.upload(json);
-  await database.profile.put({
-    ...payload.profile,
+  await database.profile.update(payload.profile.id, {
     lastBackupDay: payload.logicalDay,
     cloudBackup: {
       provider: adapter.provider,

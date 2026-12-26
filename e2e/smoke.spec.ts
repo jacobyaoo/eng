@@ -388,3 +388,40 @@ test('word bank stars and recent graded misses are filterable and independent of
   });
   expect(after.reviews).toEqual(data.reviews);
 });
+
+test('a damaged backup never prompts for replacement, and a cancelled restore preserves a paused run', async ({
+  page,
+}) => {
+  await home(page);
+  await starter(page);
+  await page.getByText('START DAILY RUN').click();
+  await page.getByText('GOT IT · RECALL LATER').click();
+  await page.getByLabel('Pause run').click();
+  const data = await backup(page);
+  const load = (payload: unknown) =>
+    page.locator('input[type=file]').setInputFiles({
+      name: 'restore.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(payload)),
+    });
+  const messages: string[] = [];
+  const dismiss = async (d: import('@playwright/test').Dialog) => {
+    messages.push(d.message());
+    await d.dismiss();
+  };
+  page.on('dialog', dismiss);
+  await load({ ...data, cards: data.cards.slice(1) });
+  await expect(page.getByText(/Local data is unchanged/)).toBeVisible();
+  expect(messages).toHaveLength(0);
+  await load(data);
+  await expect(page.getByText(/Restore cancelled/)).toBeVisible();
+  expect(messages[0]).toContain('20 words');
+  expect(messages[0]).toContain('saved run');
+  page.off('dialog', dismiss);
+  const after = await backup(page);
+  expect(after.cards).toEqual(data.cards);
+  expect(after.runState).toEqual(data.runState);
+  await restore(page, data);
+  await page.getByText('RESUME RUN').click();
+  await expect(page.locator('.queue-line')).toContainText('Card 2');
+});

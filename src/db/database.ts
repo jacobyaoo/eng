@@ -58,8 +58,12 @@ export async function ensureProfile(database: WordDungeonDB = db): Promise<Profi
     unlockedJokers: [...DEFAULT_PROFILE.unlockedJokers],
     settings: { ...DEFAULT_PROFILE.settings },
   };
-  await database.profile.put(initial);
-  return initial;
+  return database.transaction('rw', database.profile, async () => {
+    const concurrent = await database.profile.get(DEFAULT_PROFILE_ID);
+    if (concurrent) return concurrent;
+    await database.profile.add(initial);
+    return initial;
+  });
 }
 
 /**
