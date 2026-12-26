@@ -201,3 +201,67 @@ export interface ImportMergeResult {
 
 - `generateQuestion(mode, targetWord, allWords, rng?)` — dispatches to `generatePreviewQuestion`, `generateMcqQuestion` (3-tier distractor fallback), `generateDictationQuestion` (carries `posList` + `zh`), or `generateClozeQuestion` (precomputed fields only; auto-falls back to Dictation with `fallbackFrom: 'cloze'` when missing).
 - `gradeQuestionAnswer(question, userAnswer): boolean` — grades MCQ by `wordId`, and Dictation/Cloze via `gradeSpelling` (whitespace normalization, case-insensitivity, explicit variants, and UK/US spelling equivalence).
+
+---
+
+## 5. Balatro Game Logic Layer (M2–M3: `src/core/game/*`)
+
+All game modules are pure TypeScript (zero DOM dependency) and re-exported from `src/core/game/index.ts`.
+
+### 5.1 Blinds & Target Score (`src/core/game/blinds.ts`)
+
+- `splitQueueIntoBlinds(queue: ReadonlyArray<QueueItem>): BlindPlan[]`
+  - Empty queue -> `[]`
+  - `< 9` items -> merges into a single `Quick Blind` (`blindType: 'quick'`)
+  - `>= 9` items -> splits 30% `Small Blind`, 35% `Big Blind`, 35% `Boss Blind`
+- `calcTargetScore(items: ReadonlyArray<QueueItem>, blindType: BlindType): number`
+  - Weighted by question mode (`mcq/preview = 10`, `dictation = 25`, `cloze = 40`) and blind tier factor (`small = 1.2`, `quick = 1.3`, `big = 1.5`, `boss = 1.8`), rounded to the nearest 10.
+
+### 5.2 Jokers & Chips × Mult Scoring (`src/core/game/jokers.ts`, `src/core/game/scoring.ts`)
+
+5 non-punitive Jokers in `JOKER_CATALOG` (max `5` slots via `MAX_JOKER_SLOTS`):
+
+| JokerId | Name | Badge | Effect | Shop Unlock Filter |
+| --- | --- | --- | --- | --- |
+| `phonetic` | Phonetic Joker | `+3M` | Dictation correct -> `+3 Mult` | `dictation` unlocked AND (`>= 20%` OR `>= 2` items left) |
+| `etymology` | Etymology Joker | `×1.5` | Cloze correct -> `×1.5 Mult` | `cloze` unlocked AND (`>= 20%` OR `>= 2` items left) |
+| `scholar` | Scholar Joker | `+40C` | Correct review with FSRS interval `>= 14d` -> `+40 Chips` | General |
+| `safety_net` | Safety Net | `SAVE` | Preserves combo on first wrong answer in each blind (FSRS still logs truthfully) | General |
+| `high_streak` | High-Streak Joker | `×2` | Correct answer at `combo >= 5` -> `×2 Mult` | General |
+
+- `resolveCardEnhancement(card): 'none' | 'foil' | 'polychrome'`
+  - Non-Crown -> `'none'`
+  - Crown -> `'foil'` (`+50 Chips`) or `'polychrome'` (`×1.5 Mult` when `shiny` or `rarity === 'legendary'`)
+- `evaluateHandScore(input: EvaluateScoreInput): ScoreBreakdown`
+  - Base Chips: `mcq = 10`, `dictation = 25`, `cloze = 40`, plus FSRS interval bonus (`min(30, floor(intervalDays))`).
+  - Evaluates Crown enhancement, combo Mult (`1 + min(5, max(0, combo - 1))`), and owned Jokers strictly **left-to-right**.
+  - Returns `steps: ScoreStep[]` with `runningChips` and `runningMult` after every step so the HUD can animate and stay 100% synchronized.
+  - Wrong answers ALWAYS return `totalScore: 0` (never deduct score or XP).
+
+### 5.3 Joker Shop & Anti-Dead-Card Filter (`src/core/game/shop.ts`)
+
+- `getEligibleShopPool(context: ShopFilterContext): JokerId[]`
+- `createShopState(context, options?): ShopState` (default 3 offers, `rerollCost = 2`)
+- `buyJoker(runState, shopState, jokerId): BuyJokerResult` (enforces 5-slot cap & gold; returns `error` + `goldShortfall`)
+- `sellJoker(runState, jokerId): SellJokerResult` (frees slot & refunds `sellValue`)
+- `rerollShop(runState, shopState, context, options?): RerollShopResult` (deducts `$2` and re-applies the strict anti-dead-card filter)
+
+### 5.4 Run Lifecycle, Overtime / Soft Clear & Cross-Day Recovery (`src/core/game/run.ts`)
+
+- Pure state transitions:
+  - `createInitialRunState(todayQueueResult, options?): RunState`
+  - `popNextRunItem(runState): { item: QueueItem | null; runState: RunState }`
+  - `applyHandToRunState(input: ApplyHandInput): ApplyHandResult`
+    - When `currentScore >= targetScore`, marks `blindCleared = true` while allowing remaining FSRS cards in the blind to finish.
+    - When blind finishes below `targetScore`, transitions `phase` to `'unmet'` (no score/XP penalty).
+  - `enterOvertimeWave(runState): RunState` — replays `marked` wrong words while preserving `currentScore`.
+  - `softClearBlind(runState, options?): { runState: RunState; goldEarned: number }` — awards reduced `softClearGold` and transitions directly to `'shop'` or `'completed'`.
+  - `advanceToNextBlind(runState): RunState` — starts the next blind with fresh per-blind score, `marked`, and `safetyNetUsedInBlind = false`.
+  - Helpers: `deriveUnlockedReviewModes(cards)`, `getRemainingRunQueue(runState)`.
+- Dexie persistence & 04:00 HKT cross-day protection (`createRunManager(database)` + default exports):
+  - `saveRunState(runState)` / `loadRunState()` / `clearRunState()`
+  - `startDailyRun(options?): Promise<RunState>`
+  - `resumeOrRefreshRun(options?): Promise<ResumeOrRefreshResult>`
+    - Checks `runState.logicalDay === getLogicalDay(now)`.
+    - Same logical day -> `{ resumed: true, settledPreviousRun: null, runState }`.
+    - Crossed `04:00 HKT` -> auto-settles old run into `settledPreviousRun` and persists today's fresh run (`resumed: false`).

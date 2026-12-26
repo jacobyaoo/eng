@@ -109,6 +109,70 @@ export interface DelayedNewQueueItem {
   triggerAfter: number;
 }
 
+export type JokerId =
+  | 'phonetic'
+  | 'etymology'
+  | 'scholar'
+  | 'safety_net'
+  | 'high_streak';
+
+export type CardEnhancement = 'none' | 'foil' | 'polychrome';
+
+export interface JokerDefinition {
+  id: JokerId;
+  name: string;
+  shortBadge: string;
+  description: string;
+  price: number;
+  sellValue: number;
+  /** If set, this Joker only enters the shop pool when the mode is unlocked and sufficiently represented in the remaining run queue. */
+  requiredMode?: ReviewMode;
+}
+
+export type ScoreStepKind = 'base' | 'interval' | 'enhancement' | 'combo' | 'joker';
+
+export interface ScoreStep {
+  source: string;
+  label: string;
+  kind: ScoreStepKind;
+  chipsDelta?: number;
+  multDelta?: number;
+  multFactor?: number;
+  runningChips: number;
+  runningMult: number;
+}
+
+export interface ScoreBreakdown {
+  mode: QuestionMode;
+  correct: boolean;
+  enhancement: CardEnhancement;
+  baseChips: number;
+  intervalBonusChips: number;
+  finalChips: number;
+  finalMult: number;
+  totalScore: number;
+  steps: ScoreStep[];
+  safetyNetTriggered: boolean;
+}
+
+export interface BlindPlan {
+  blindIndex: number;
+  blindType: BlindType;
+  label: string;
+  items: QueueItem[];
+  targetScore: number;
+  baseRewardGold: number;
+  softClearGold: number;
+}
+
+export type RunPhase = 'playing' | 'overtime' | 'unmet' | 'shop' | 'completed';
+
+export interface ShopState {
+  offers: JokerId[];
+  rerollCost: number;
+  rerollCount: number;
+}
+
 export interface RunState {
   id?: string;
   seed: string;
@@ -127,6 +191,15 @@ export interface RunState {
   combo: number;
   bestCombo: number;
   activeTagFilter?: string[];
+  /** M2-M3 run lifecycle fields */
+  phase?: RunPhase;
+  blinds?: BlindPlan[];
+  safetyNetUsedInBlind?: boolean;
+  overtimeActive?: boolean;
+  blindCleared?: boolean;
+  shop?: ShopState | null;
+  totalScore?: number;
+  wordsAnswered?: number;
 }
 
 export interface QueueOptions {
