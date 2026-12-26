@@ -10,8 +10,9 @@ import StudySession from './pages/StudySession';
 import WordBankPage from './pages/WordBankPage';
 import ImportPage from './pages/ImportPage';
 import SettingsPage from './pages/SettingsPage';
-import type { TodayQueueResult } from './types';
+import type { RunState } from './types';
 import './styles/app.css';
+import './styles/game.css';
 
 const tabs = ['Home', 'Word Bank', 'Import', 'Settings'] as const;
 type Page = (typeof tabs)[number] | 'Backup' | 'Skipped';
@@ -64,7 +65,7 @@ export default function App() {
   useViewport();
   const [library, setLibrary] = useState<Library>();
   const [page, setPage] = useState<Page>('Home');
-  const [run, setRun] = useState<TodayQueueResult>();
+  const [run, setRun] = useState<RunState>();
   const [tag, setTag] = useState('');
   const [failed, setFailed] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -111,12 +112,12 @@ export default function App() {
     );
   const current = page === 'Backup' ? 'Settings' : page === 'Skipped' ? 'Word Bank' : page;
   return (
-    <div className="shell" data-speed={library.profile.settings.animationSpeed}>
+    <div className="shell" data-speed={run ? undefined : library.profile.settings.animationSpeed}>
       <main ref={scroll} className="scroll">
         {run ? (
           <StudySession
             library={library}
-            queue={run}
+            initial={run}
             muted={muted}
             exit={async () => {
               await refresh();

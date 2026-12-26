@@ -1,3 +1,5 @@
+import { loadRunState, resumeOrRefreshRun, startDailyRun } from '../core/game';
+import type { RunState } from '../types';
 import { useState, useEffect } from 'react';
 import { getTodayQueue } from '../core/engine';
 import { diffLogicalDays } from '../core/date';
@@ -34,7 +36,7 @@ interface Props {
   setTag: (t: string) => void;
   day: string;
   refresh: () => Promise<void>;
-  start: (queue: TodayQueueResult) => void;
+  start: (queue: RunState) => void;
   backup: () => void;
   bank: () => void;
 }
@@ -50,6 +52,7 @@ export default function HomePage({
 }: Props) {
   const { profile: p, words, tags, mastery } = library;
   const [queue, setQueue] = useState<TodayQueueResult>();
+  const [paused, setPaused] = useState<RunState>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<number>();
@@ -57,9 +60,16 @@ export default function HomePage({
     let active = true;
     setError('');
     setQueue(undefined);
-    getTodayQueue({ tags: tag ? [tag] : [] })
-      .then((q) => {
-        if (active) setQueue(q);
+    Promise.all([getTodayQueue({ tags: tag ? [tag] : [] }), loadRunState()])
+      .then(([q, saved]) => {
+        if (active) {
+          setQueue(q);
+          setPaused(
+            saved?.logicalDay === day && saved.phase && saved.phase !== 'completed'
+              ? saved
+              : undefined,
+          );
+        }
       })
       .catch(() => {
         if (active) setError('Could not load today’s run.');
@@ -68,6 +78,7 @@ export default function HomePage({
       active = false;
     };
   }, [tag, library, day]);
+  const resume = paused && (paused.activeTagFilter?.[0] ?? '') === tag;
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
   const counts = levels.map((l) => filtered.filter((w) => mastery.get(w.id) === l).length);
@@ -90,9 +101,31 @@ export default function HomePage({
         await importRowsIntoDatabase(await res.json());
         await refresh();
       } else {
-        const next = await getTodayQueue({ tags: tag ? [tag] : [] });
-        if (next.batchQueue.length) start(next);
-        else bank();
+        if (!resume && queue && !queue.batchQueue.length) return bank();
+        const options = { tags: tag ? [tag] : [] };
+        const saved = await loadRunState();
+        if (
+          saved?.logicalDay === day &&
+          saved.phase !== 'completed' &&
+          saved?.phase &&
+          (saved.activeTagFilter?.[0] ?? '') !== tag
+        ) {
+          if (
+            !confirm(
+              'Start a different deck? This replaces your paused run. Recorded reviews are kept.',
+            )
+          )
+            return;
+        }
+        const next =
+          saved?.logicalDay === day &&
+          (!saved.phase ||
+            saved.phase === 'completed' ||
+            (saved.activeTagFilter?.[0] ?? '') !== tag)
+            ? await startDailyRun(options)
+            : (await resumeOrRefreshRun(options)).runState;
+        if (next.phase === 'completed') bank();
+        else start(next);
       }
     } catch {
       setError(
@@ -215,15 +248,22 @@ export default function HomePage({
             　·　{due ? 'Back up now' : 'Back up'}
           </button>
         )}
+        {paused && !resume && (
+          <button className="gold" onClick={() => setTag(paused.activeTagFilter?.[0] ?? '')}>
+            Paused run · {paused.activeTagFilter?.[0] || 'All'} →
+          </button>
+        )}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy || (!queue && !error)} onClick={enter}>
           {busy
             ? 'LOADING…'
             : empty
               ? 'ADD STARTER DECK'
-              : queue?.batchQueue.length
-                ? 'START DAILY RUN'
-                : 'NO CARDS DUE · WORD BANK'}
+              : resume
+                ? 'RESUME ' + (paused.phase === 'shop' ? 'SHOP' : 'RUN')
+                : queue?.batchQueue.length
+                  ? 'START DAILY RUN'
+                  : 'NO CARDS DUE · WORD BANK'}
           <Icon name="arrow" />
         </button>
         {empty && <p className="text-center mt-3">Or choose Import to use your own words.</p>}

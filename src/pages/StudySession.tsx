@@ -1,38 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
-import { enqueueDelayedNewWord, popNextQueueItem } from '../core/scheduler';
-import { isRunStateStale, markAsKnown, recordAnswer } from '../core/engine';
+import { isRunStateStale } from '../core/engine';
+import {
+  popNextRunItem,
+  saveRunState,
+  softClearBlind,
+  enterOvertimeWave,
+  deriveUnlockedReviewModes,
+  resolveCardEnhancement,
+  advanceToNextBlind,
+} from '../core/game';
 import { generateQuestion, gradeQuestionAnswer } from '../core/questions';
-import { pronounce, stopAudio, reward, unlockSound } from '../audio';
-import { Icon, Chip } from '../components/Art';
+import { pronounce, stopAudio, unlockSound } from '../audio';
+import { Icon } from '../components/Art';
 import { type Library, noteTime, saveStudySettings } from '../components/library';
-import type {
-  AnimationSpeed,
-  QueueItem,
-  RecordAnswerResult,
-  TodayQueueResult,
-  Word,
-} from '../types';
+import type { AnimationSpeed, QueueItem, RunState, Word } from '../types';
+import { playHand, transition, type Feedback } from '../components/runSession';
+import { ScoreHud, useScore } from '../components/ScoreHud';
+import { Shop } from '../components/Jokers';
 
 interface SessionProps {
   library: Library;
-  queue: TodayQueueResult;
+  initial: RunState;
   muted: boolean;
   exit: () => Promise<void>;
 }
 const speeds: AnimationSpeed[] = ['normal', 'fast', 'instant'];
-const speedLabel = { normal: '1×', fast: '2×', instant: 'Instant' };
-
-export default function StudySession({ library, queue, muted, exit }: SessionProps) {
-  const [step, setStep] = useState(() => popNextQueueItem(queue.batchQueue, queue.delayedNewQueue));
-  const [index, setIndex] = useState(1);
-  const [total, setTotal] = useState(queue.batchQueue.length + queue.newQueue.length);
-  const [stats, setStats] = useState({ xp: 0, correct: 0, answered: 0, chain: 0, known: 0 });
+export default function StudySession({ library, initial, muted, exit }: SessionProps) {
+  const [run, setRun] = useState(initial);
   const [settings, setSettings] = useState(library.profile.settings);
   const [error, setError] = useState('');
+  const [cards] = useState(() => new Map(library.cards));
   const [busy, setBusy] = useState(false);
-  const item = step.item;
-  const word = library.words.find((w) => w.id === item?.wordId);
-  const speed = settings.animationSpeed;
+  const saving = useRef(false);
+  const [turn, setTurn] = useState(0);
+  const skipped = new Set([...cards.values()].filter((c) => c.knownSkipped).map((c) => c.wordId));
   function configure(changes: Partial<typeof settings>) {
     const updated = { ...settings, ...changes };
     setSettings(updated);
@@ -40,96 +41,129 @@ export default function StudySession({ library, queue, muted, exit }: SessionPro
       setError('Preference changed for this run only.'),
     );
   }
-  function advance(known = false) {
-    if (!item) return;
-    const delayed =
-      item.mode === 'preview' && !known
-        ? enqueueDelayedNewWord(step.delayedNewQueue, item.wordId, step.batchQueue.length)
-        : step.delayedNewQueue;
-    if (known) {
-      setTotal((n) => n - 1);
-      setStats((s) => ({ ...s, known: s.known + 1 }));
-    }
-    setStep(popNextQueueItem(step.batchQueue, delayed));
-    setIndex((n) => n + 1);
+  function advance(next: RunState) {
+    setError('');
+    setRun(next);
+    setTurn((n) => n + 1);
     document.querySelector('main')?.scrollTo(0, 0);
   }
-  function scored(result: RecordAnswerResult, correct: boolean) {
-    const chain = correct ? stats.chain + 1 : 0;
-    setStats({
-      ...stats,
-      xp: stats.xp + result.xpEarned,
-      correct: stats.correct + Number(correct),
-      answered: stats.answered + 1,
-      chain,
-    });
-    if (correct && !muted)
-      reward(chain, speed === 'instant' || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  async function change(next: RunState) {
+    if (saving.current || busy) return;
+    saving.current = true;
+    setBusy(true);
+    try {
+      advance(await transition(run, () => saveRunState(next)));
+    } catch {
+      setError('Could not save this action. Reload to resume the latest run.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   }
   function leave() {
-    exit().catch(() => setError('Could not refresh the bank. Please retry.'));
+    if (!saving.current && !busy)
+      exit().catch(() => setError('Could not return home. Please retry.'));
   }
-  if (!item || !word)
-    return (
-      <div className="study justify-center text-center">
-        <section className="paper">
-          <Icon name="Crown" size={46} />
-          <h1>RUN COMPLETE</h1>
-          <p>
-            {stats.correct} / {stats.answered} correct　·　{stats.known} marked known
-          </p>
-          <h2>+{stats.xp} XP</h2>
-        </section>
-        <button className="primary" onClick={leave}>
-          BACK HOME <Icon name="arrow" />
-        </button>
-        {error && <p role="alert">{error}</p>}
-      </div>
-    );
-  const typing = item.mode === 'dictation' || item.mode === 'cloze';
+  const plan = run.blinds?.[run.blindIndex];
+  const { item } = popNextRunItem(run);
+  const word = library.words.find((w) => w.id === item?.wordId);
+  const allCards = [...cards.values()];
+  const speed = settings.animationSpeed;
+  const overtime = enterOvertimeWave(run);
+  const practice = overtime.batchQueue.filter((i) => !skipped.has(i.wordId));
   return (
-    <div className={'study ' + item.mode} data-speed={speed}>
-      <header className="row">
-        <button
-          className="icon"
-          aria-label="End run"
-          disabled={busy}
-          onClick={() => {
-            if (confirm('End this run? Recorded answers are saved.')) leave();
-          }}
-        >
-          <Icon name="close" />
-        </button>
-        <h2 className="mr-auto">DAILY RUN</h2>
-        <b className="gold">+{stats.xp} XP</b>
-        <button
-          className="badge"
-          aria-label={'Speed: ' + speed}
-          onClick={() => configure({ animationSpeed: speeds[(speeds.indexOf(speed) + 1) % 3] })}
-        >
-          {speedLabel[speed]}
-          <Icon name="speed" size={15} />
-        </button>
-      </header>
-      <section className="row session-progress">
-        <Chip symbol={typing ? (item.mode === 'dictation' ? 'skull' : 'diamond') : 'spade'} />
-        <div className="grow">
-          <div className="row">
-            <b>
-              Card {index} / {total}
-            </b>
-            <small>{stats.correct} correct</small>
-          </div>
-          <progress aria-label="Card progress" value={index} max={total} />
-        </div>
-      </section>
+    <div data-speed={speed} className="game">
       {error && <p role="alert">{error}</p>}
-      <Turn
-        key={index}
-        {...{ word, item, library, settings, configure, advance, scored, busy, setBusy, muted }}
-        last={index === total}
-        day={queue.logicalDay}
-      />
+      {run.phase === 'shop' ? (
+        <Shop run={run} cards={allCards} change={change} leave={leave} />
+      ) : run.phase === 'unmet' ? (
+        <div className="study justify-center text-center">
+          <section role="dialog" aria-label="Blind result" className="paper result">
+            <h2>{plan?.label.toUpperCase()}</h2>
+            <h1>
+              {run.currentScore} / {run.targetScore}
+            </h1>
+            <b>
+              {run.currentScore >= run.targetScore
+                ? 'Target reached'
+                : run.targetScore - run.currentScore + ' points to go'}
+            </b>
+            <p>
+              {practice.length
+                ? (run.marked.length ? 'Replay missed words' : 'Replay this blind') +
+                  ' for points only. Your XP and reviews stay unchanged.'
+                : 'All cards marked known. Continue without a reward.'}
+            </p>
+          </section>
+          {practice.length ? (
+            <>
+              <button
+                className="primary"
+                onClick={() =>
+                  change({ ...overtime, batchQueue: practice, handsRemaining: practice.length })
+                }
+              >
+                OVERTIME WAVE <Icon name="arrow" />
+              </button>
+              <button
+                className="secondary"
+                onClick={() =>
+                  change(
+                    softClearBlind(run, { unlockedModes: deriveUnlockedReviewModes(allCards) })
+                      .runState,
+                  )
+                }
+              >
+                Soft Clear · +${plan?.softClearGold}
+              </button>
+            </>
+          ) : (
+            <button className="primary" onClick={() => change(advanceToNextBlind(run))}>
+              CONTINUE
+            </button>
+          )}
+          <button onClick={leave}>Pause run</button>
+        </div>
+      ) : run.phase === 'completed' ? (
+        <div className="study justify-center text-center">
+          <section className="paper result">
+            <Icon name="Crown" size={46} />
+            <h1>RUN COMPLETE</h1>
+            <h2>{run.totalScore} POINTS</h2>
+            <p>
+              {run.wordsAnswered} answers · Best combo ×{run.bestCombo} · ${run.gold}
+            </p>
+          </section>
+          <button className="primary" onClick={leave}>
+            BACK HOME <Icon name="arrow" />
+          </button>
+        </div>
+      ) : item && word ? (
+        <div className={'study battle ' + item.mode}>
+          <Turn
+            key={turn}
+            {...{
+              word,
+              item,
+              library,
+              settings,
+              configure,
+              advance,
+              busy,
+              setBusy,
+              muted,
+              run,
+              skipped,
+              leave,
+              cards,
+            }}
+          />
+        </div>
+      ) : (
+        <button className="secondary" onClick={leave}>
+          Card unavailable · Back home
+        </button>
+      )}
     </div>
   );
 }
@@ -139,13 +173,14 @@ interface TurnProps {
   library: Library;
   settings: Library['profile']['settings'];
   configure: (patch: Partial<TurnProps['settings']>) => void;
-  advance: (known?: boolean) => void;
-  scored: (result: RecordAnswerResult, correct: boolean) => void;
+  advance: (next: RunState) => void;
   busy: boolean;
   setBusy: (b: boolean) => void;
   muted: boolean;
-  last: boolean;
-  day: string;
+  run: RunState;
+  skipped: Set<string>;
+  leave: () => void;
+  cards: Library['cards'];
 }
 function Turn({
   word,
@@ -154,19 +189,20 @@ function Turn({
   settings,
   configure,
   advance,
-  scored,
   busy,
   setBusy,
   muted,
-  last,
-  day,
+  run,
+  skipped,
+  leave,
+  cards,
 }: TurnProps) {
   const [q] = useState(() => generateQuestion(item.mode, word, library.words));
   const [answer, setAnswer] = useState('');
   const [hint, setHint] = useState(false);
   const [failure, setFailure] = useState('');
   const [audioFailed, setAudioFailed] = useState(false);
-  const [feedback, setFeedback] = useState<{ correct: boolean; result: RecordAnswerResult }>();
+  const [feedback, setFeedback] = useState<Feedback>();
   const custom = settings.customKeyboardFallback;
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -177,9 +213,25 @@ function Turn({
 
   const silent = settings.audioFallbackMode;
   const mode = q.mode;
-  const card = feedback?.result.card ?? library.cards.get(word.id);
+  const settled = feedback?.hand.runState;
+  const speed = settings.animationSpeed;
+  const view = useScore(feedback?.hand.scoreBreakdown, speed, muted, settled?.combo ?? 0);
+  const card = cards.get(word.id);
+  const [interval] = useState(() => card?.fsrs.scheduled_days ?? 0);
   const level = feedback?.result.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
-  const foil = level === 'Crown' || card?.shiny;
+  const enhancement = feedback?.hand.scoreBreakdown.enhancement ?? resolveCardEnhancement(card);
+  const foil = enhancement !== 'none';
+  const current =
+    view.done && settled
+      ? {
+          ...settled,
+          phase: run.phase,
+          batchQueue: run.batchQueue,
+          delayedNewQueue: run.delayedNewQueue,
+          handsRemaining: run.handsRemaining,
+        }
+      : run;
+  const day = run.logicalDay;
   const reveal = mode === 'preview' || !!feedback;
   const showWord = mode === 'mcq' || reveal;
   const pos = word.posList.join(' / ');
@@ -202,25 +254,26 @@ function Turn({
     const correct = gradeQuestionAnswer(q, value);
     if (correct && !muted && mode !== 'preview') unlockSound();
     try {
-      if (mode === 'preview') {
-        if (known) await markAsKnown(word.id);
-        noteTime(mode, started.current);
-        advance(known);
-      } else {
-        input.current?.blur();
-        const result = await recordAnswer({
-          mode,
+      input.current?.blur();
+      const { next, feedback: outcome } = await playHand(
+        run,
+        {
           wordId: word.id,
+          mode,
           correct,
           usedHint: hint,
           isDelayedNew: item.kind === 'new_delayed',
           isPostQueuePractice: item.kind === 'practice',
-        });
-        noteTime(mode, started.current);
+        },
+        known,
+      );
+      noteTime(mode, started.current);
+      if (known && card) cards.set(word.id, { ...card, knownSkipped: true });
+      if (outcome) {
+        cards.set(word.id, outcome.result.card);
         setAnswer(value);
-        setFeedback({ correct, result });
-        scored(result, correct);
-      }
+        setFeedback(outcome);
+      } else advance(next);
     } catch {
       locked.current = false;
       setFailure('Could not save. Try again.');
@@ -231,6 +284,13 @@ function Turn({
   const label = word.headword.length > 13 ? 'long' : word.headword.length > 9 ? 'medium' : '';
   return (
     <>
+      <ScoreHud
+        run={current}
+        {...{ view, skipped, speed, leave, busy }}
+        toggle={() =>
+          configure({ animationSpeed: speeds[(speeds.indexOf(speed) + 1) % speeds.length] })
+        }
+      />
       <article
         className={
           'paper ' +
@@ -243,7 +303,7 @@ function Turn({
             <Icon name={level} size={17} />
             {title}
           </b>
-          {foil && <span>✦ Foil</span>}
+          {foil && <span>✦ {enhancement === 'foil' ? 'Foil' : 'Polychrome'}</span>}
           {showWord && (
             <button className="icon" aria-label="Play pronunciation" onClick={listen}>
               <Icon name="sound" />
@@ -286,9 +346,7 @@ function Turn({
         )}
         {audioFailed && <p role="alert">Audio unavailable. Use the meaning instead.</p>}
         {(showWord || feedback) && (
-          <div className="ornament">
-            {feedback ? level + ' · ' + card?.fsrs.scheduled_days + 'd interval' : '✦'}
-          </div>
+          <div className="ornament">{feedback ? level + ' · ' + interval + 'd interval' : '✦'}</div>
         )}
       </article>
       {failure && <p role="alert">{failure}</p>}
@@ -421,9 +479,17 @@ function Turn({
             {feedback.correct ? '✓ Correct' : '✕ Incorrect'}　+{feedback.result.xpEarned} XP
             {feedback.result.rating === 2 ? ' · Hard' : ''}
           </b>
+          {view.caption && <small className="score-caption">{view.caption}</small>}
           {!feedback.correct && q.mode !== 'mcq' && <p>Your answer: {answer}</p>}
-          <button className="primary next" onClick={() => advance()}>
-            {last ? 'FINISH RUN' : 'NEXT CARD'} <Icon name="arrow" />
+          <button className="primary next" onClick={() => advance(feedback.hand.runState)}>
+            {settled?.phase === 'shop'
+              ? 'ENTER SHOP'
+              : settled?.phase === 'completed'
+                ? 'FINISH RUN'
+                : settled?.phase === 'unmet'
+                  ? 'BLIND RESULT'
+                  : 'NEXT CARD'}{' '}
+            <Icon name="arrow" />
           </button>
         </div>
       )}
