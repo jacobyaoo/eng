@@ -266,7 +266,11 @@ nav [aria-current]::after {
     .home .blinds .chip { width: 60px; }
     .tiers .sprite { width: 28px; }
   }
+  @container (height < 670px) {
+    .home .quick-plan { padding-block: 8px; margin-top: 9px; }
+  }
   @container (height < 580px) {
+    .home .quick-plan { padding-block: 6px; margin-top: 6px; }
     .home { padding-block: 9px 12px; gap: 9px; }
     .home .banner { height: 105px; }
     .home .panel { padding-block: 8px; }

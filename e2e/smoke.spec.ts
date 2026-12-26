@@ -425,3 +425,59 @@ test('a damaged backup never prompts for replacement, and a cancelled restore pr
   await page.getByText('RESUME RUN').click();
   await expect(page.locator('.queue-line')).toContainText('Card 2');
 });
+
+test('study stats stay honest when empty, include only graded answers and link directly to misses', async ({
+  page,
+}) => {
+  await home(page);
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  const stats = page.getByRole('dialog');
+  await expect(stats).toContainText('Finish a graded card');
+  await expect(stats.locator('.stats-overview b')).toHaveText(['0', '—', '0 / 7']);
+  await page.keyboard.press('Escape');
+  await starter(page);
+  const data = await backup(page);
+  const names = ['alleviate', 'stationary', 'accessibility'];
+  for (const [i, headword] of names.entries()) {
+    const word = data.words.find((w) => w.headword === headword)!;
+    const card = data.cards.find((c) => c.wordId === word.id)!;
+    Object.assign(card.fsrs, {
+      reps: 1,
+      state: 2,
+      stability: 5,
+      difficulty: 4,
+      due: i === 2 ? '2026-12-31T05:00:00Z' : '2027-01-02T05:00:00Z',
+    });
+    if (i !== 2) {
+      card.lastLoggedDay = '2027-01-01';
+      data.reviews.push({
+        wordId: word.id,
+        mode: i === 0 ? 'mcq' : 'cloze',
+        day: '2027-01-01',
+        id: 'r' + i,
+        rating: i === 0 ? 1 : 2,
+        ts: Date.parse('2027-01-01T05:00:00Z'),
+        durationMs: 5000,
+        xpEarned: i === 0 ? 0 : 5,
+      });
+    }
+  }
+  await restore(page, data);
+  await page.getByRole('button', { name: /day streak/ }).click();
+  await expect(stats.locator('.stats-overview b')).toHaveText(['2', '50%', '1 / 7']);
+  await expect(stats.locator('.stats-day')).toContainText('1 hinted');
+  await expect(stats.locator('.week-earnings')).toContainText('10s');
+  await stats.getByText('Next 7 days').click();
+  await expect(stats.locator('.stats-overview b')).toHaveText(['3', '1', '1']);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await expect(stats).toHaveJSProperty('scrollWidth', 294);
+  await stats.getByRole('button', { name: '2027-01-02, 2 scheduled' }).click();
+  await expect(stats.locator('.stats-day')).toContainText('2 reviews due');
+  await stats.getByText('Review missed words (1)').click();
+  await expect(page.locator('.bank-word')).toHaveCount(1);
+  await expect(page.locator('.bank-word')).toContainText('alleviate');
+  await expect(page.getByRole('button', { name: 'Missed · 7d' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});

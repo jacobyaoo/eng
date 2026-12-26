@@ -29,19 +29,21 @@ export default function WordBankPage({
   library,
   refresh,
   skipped,
+  recentMisses,
   start,
   day,
 }: {
   library: Library;
   refresh: () => Promise<void>;
   skipped: boolean;
+  recentMisses: boolean;
   start: (run: RunState) => void;
   day: string;
 }) {
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('');
   const [level, setLevel] = useState(skipped ? 'Skipped' : '');
-  const [filter, setFilter] = useState<(typeof filters)[number]>('All');
+  const [filter, setFilter] = useState<(typeof filters)[number]>(recentMisses ? 'Missed' : 'All');
   const [missed, setMissed] = useState(new Set<string>());
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');

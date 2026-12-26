@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestPersistentStorage } from './db/backup';
 import { isRunStateStale } from './core/engine';
 import { getLogicalDay } from './core/date';
+import { StudyStats } from './components/StudyStats';
 import { Icon, Sprite } from './components/Art';
 import { readLibrary, type Library } from './components/library';
 import HomePage from './pages/HomePage';
@@ -16,7 +17,7 @@ import './styles/game.css';
 import './styles/dungeon.css';
 
 const tabs = ['Home', 'Word Bank', 'Import', 'Settings'] as const;
-type Page = (typeof tabs)[number] | 'Backup' | 'Skipped';
+type Page = (typeof tabs)[number] | 'Backup' | 'Skipped' | 'Missed';
 const storage = requestPersistentStorage().catch(() => ({ supported: false, persisted: false }));
 
 function useViewport() {
@@ -66,6 +67,7 @@ export default function App() {
   useViewport();
   const [library, setLibrary] = useState<Library>();
   const [page, setPage] = useState<Page>('Home');
+  const [stats, setStats] = useState(false);
   const [run, setRun] = useState<RunState>();
   const [tag, setTag] = useState('');
   const [failed, setFailed] = useState(false);
@@ -98,7 +100,7 @@ export default function App() {
   }, [run]);
   const bankOffset = useRef(0);
   useLayoutEffect(() => {
-    const inBank = page === 'Word Bank' || page === 'Skipped';
+    const inBank = page === 'Word Bank' || page === 'Skipped' || page === 'Missed';
     if (!inBank) bankOffset.current = 0;
     scroll.current?.scrollTo(0, inBank && !run ? bankOffset.current : 0);
   }, [page, run]);
@@ -115,7 +117,8 @@ export default function App() {
       </div>
     );
   const p = library.profile;
-  const current = page === 'Backup' ? 'Settings' : page === 'Skipped' ? 'Word Bank' : page;
+  const current =
+    page === 'Backup' ? 'Settings' : page === 'Skipped' || page === 'Missed' ? 'Word Bank' : page;
   return (
     <div className="shell" data-speed={run ? undefined : library.profile.settings.animationSpeed}>
       {!run && (
@@ -126,17 +129,27 @@ export default function App() {
               WORD
               <span>DUNGEON</span>
             </h1>
-            <div className="badge gold streak" aria-label={p.streak + ' day streak'}>
+            <button
+              className="badge gold streak"
+              aria-haspopup="dialog"
+              onClick={() => setStats(true)}
+              aria-label={p.streak + ' day streak · Study stats'}
+            >
               <Sprite name="flame" />
               {p.streak}
-            </div>
-            <div className="badge flex-col">
-              <div className="flex w-full justify-between gap-3">
+            </button>
+            <button
+              className="badge flex-col"
+              aria-haspopup="dialog"
+              aria-label={'Level ' + p.level + ' · ' + p.xp + ' XP · Study stats'}
+              onClick={() => setStats(true)}
+            >
+              <span className="flex w-full justify-between gap-3">
                 Lv {p.level}
                 <span className="gold">{p.xp % 100} / 100 XP</span>
-              </div>
+              </span>
               <progress value={p.xp % 100} max="100" aria-label="Level progress" />
-            </div>
+            </button>
           </div>
           <nav aria-label="Main">
             {tabs.map((t) => (
@@ -163,6 +176,7 @@ export default function App() {
                 setRun(next);
               }}
               skipped={page === 'Skipped'}
+              recentMisses={page === 'Missed'}
             />
           </div>
         )}
@@ -181,6 +195,7 @@ export default function App() {
           <HomePage
             {...{ library, tag, setTag, refresh, day }}
             start={setRun}
+            openStats={() => setStats(true)}
             openImport={() => setPage('Import')}
             backup={() => setPage('Backup')}
             bank={() => setPage('Word Bank')}
@@ -196,6 +211,17 @@ export default function App() {
           />
         )}
       </main>
+      {stats && (
+        <StudyStats
+          library={library}
+          day={day}
+          dismiss={() => setStats(false)}
+          openMissed={() => {
+            setStats(false);
+            setPage('Missed');
+          }}
+        />
+      )}
     </div>
   );
 }

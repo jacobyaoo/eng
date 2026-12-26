@@ -51,6 +51,7 @@ interface Props {
   backup: () => void;
   bank: () => void;
   openImport: () => void;
+  openStats: () => void;
 }
 export default function HomePage({
   library,
@@ -62,6 +63,7 @@ export default function HomePage({
   backup,
   bank,
   openImport,
+  openStats,
 }: Props) {
   const { profile: p, words, tags, mastery } = library;
   const [queue, setQueue] = useState<TodayQueueResult>();
@@ -328,7 +330,14 @@ export default function HomePage({
             <Icon name="chart" />
             MASTERY
           </h2>
-          <small>{filtered.length} WORDS</small>
+          <div className="mastery-tools">
+            <small>
+              {filtered.length} {filtered.length === 1 ? 'WORD' : 'WORDS'}
+            </small>
+            <button className="gold" aria-haspopup="dialog" onClick={openStats}>
+              Stats <Icon name="arrow" size={15} />
+            </button>
+          </div>
         </div>
         <div className="meter">
           {counts.map((n, i) =>

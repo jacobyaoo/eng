@@ -1,0 +1,356 @@
+.player button.badge:hover {
+  border-color: #a88ad4;
+}
+.mastery-tools,
+.mastery-tools button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mastery-tools small {
+  letter-spacing: 0.5px;
+  color: #c6b8eb;
+  font-size: 11px;
+}
+.mastery-tools button {
+  margin-block: -10px;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.mastery-tools button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+dialog.sheet:has(.study-stats) {
+  width: min(486px, 100% - 24px);
+  max-height: min(92dvh, var(--visible, 100dvh) - 26px);
+}
+.sheet:has(.study-stats) .sheet-body {
+  padding: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sheet:has(.study-stats) header {
+  background: linear-gradient(120deg, #292240, #382757);
+}
+.study-stats {
+  display: grid;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.stats-profile {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+.stats-profile > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.stats-profile > div + div {
+  border-left: 1px solid #635383;
+}
+.stats-profile b {
+  font: 28px/1 var(--pixel);
+}
+.stats-profile .sprite {
+  width: 24px;
+}
+.stats-profile span:last-child {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 12px;
+  color: #d1c9eb;
+}
+.stats-profile .gold {
+  font-weight: 700;
+}
+.stats-profile .ice {
+  font-size: 20px;
+  line-height: 1;
+  color: #8eceff;
+}
+.stats-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.stats-graph,
+.stats-notes {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+.stats-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid #534769;
+  background: #15112c;
+}
+.stats-tabs button {
+  font-weight: 650;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.stats-tabs button[aria-pressed='true'] {
+  background: linear-gradient(160deg, #5b497c, #382e5a);
+  color: var(--gold);
+  box-shadow:
+    inset 0 0 0 1px #876a9f,
+    0 2px 4px #08061688;
+}
+.stats-overview {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+}
+.stats-overview > div {
+  color: var(--muted);
+  font-size: 12px;
+}
+.stats-overview b {
+  display: block;
+  font: 31px/1 var(--pixel);
+  color: #ffdc87;
+}
+.stats-overview > div:nth-child(2) b {
+  color: #7be3c1;
+}
+.activity-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  position: relative;
+  isolation: isolate;
+  margin-inline: -3px;
+}
+.activity-bars::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 30px 4px 27px;
+  background: repeating-linear-gradient(0deg, #74689561 0 1px, transparent 1px 25%);
+}
+.activity-bars button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 0;
+  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #d9cfea;
+}
+.activity-bars button b {
+  font-weight: 650;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+}
+.activity-bars button[aria-pressed='true'] {
+  color: var(--gold);
+  background: #65508466;
+  border-color: #9681ac;
+}
+.activity-bars button[aria-pressed='true'] b {
+  color: var(--gold);
+}
+.activity-track {
+  height: 98px;
+  width: 57%;
+  max-width: 26px;
+  display: flex;
+  align-items: flex-end;
+}
+.activity-fill {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 5px 5px 2px 2px;
+}
+.activity-fill i {
+  box-shadow:
+    inset 0 2px #fff3,
+    inset 0 -2px #0002;
+}
+.stats-graph .direct {
+  background: #5edbb2;
+}
+.stats-graph .helped {
+  background: #ffca6b;
+}
+.stats-graph .wrong {
+  background: #f48187;
+}
+.stats-graph .scheduled {
+  background: linear-gradient(#90c9fe, #837eea);
+}
+.stats-day {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 10px 6px;
+  background: #13102bba;
+  font-size: 12px;
+}
+.stats-day b {
+  color: #ffda88;
+}
+.stats-day span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.stats-day i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.study-stats .stats-graph p {
+  font-size: 12px;
+}
+.stats-checkin {
+  padding: 14px;
+  border-radius: 12px;
+  background: #42366888;
+  border: 1px solid #5c5082;
+}
+.stats-checkin h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #88ebc1;
+}
+.study-stats h2 {
+  font-size: 24px;
+}
+.stats-checkin p {
+  margin-block: 5px;
+  color: #faf6ff;
+  font-size: 13px;
+}
+.stats-checkin .row {
+  margin-block: 7px;
+}
+.stats-checkin b {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.stats-modes {
+  display: grid;
+  gap: 9px;
+}
+.stats-modes > div {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.8fr;
+  align-items: center;
+  font-size: 13px;
+}
+.stats-modes b {
+  text-align: right;
+}
+.stats-modes b + b {
+  color: #83dabb;
+}
+.stats-modes > div.week-earnings {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid #554a72;
+  padding-top: 9px;
+  color: var(--gold);
+  font-weight: 650;
+}
+.stats-misses.secondary {
+  background: #433462;
+  border-color: #735b97;
+  min-height: 48px;
+}
+.study-stats .stats-meta {
+  text-align: center;
+  color: #b8b1d3;
+}
+@media (max-width: 350px) {
+  .mastery-tools {
+    gap: 6px;
+  }
+  .mastery-tools button svg {
+    display: none;
+  }
+  .mastery-tools small {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  .sheet:has(.study-stats) .sheet-body {
+    padding-inline: 12px;
+  }
+  .stats-day {
+    gap: 5px;
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  .activity-bars button {
+    font-size: 10px;
+  }
+  .stats-profile .sprite {
+    width: 20px;
+  }
+  .stats-profile b {
+    font-size: 24px;
+  }
+}
+@media (min-width: 760px) {
+  .mastery-tools small {
+    font-size: 13px;
+  }
+  .mastery-tools {
+    gap: 16px;
+  }
+  .mastery-tools button {
+    font-size: 15px;
+  }
+  dialog.sheet:has(.study-stats) {
+    width: min(810px, 100% - 44px);
+  }
+  .sheet:has(.study-stats) .sheet-body {
+    padding: 22px;
+  }
+  .stats-layout {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 26px;
+  }
+  .activity-track {
+    height: 130px;
+  }
+  .stats-profile {
+    padding-bottom: 18px;
+    border-bottom: 1px solid #5d5278;
+  }
+  .stats-profile b {
+    font-size: 33px;
+  }
+  .stats-profile span:last-child {
+    flex-basis: auto;
+  }
+  .study-stats {
+    gap: 19px;
+  }
+  .stats-misses.secondary {
+    max-width: 330px;
+    margin: auto;
+  }
+}
