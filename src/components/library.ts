@@ -38,3 +38,16 @@ export async function savePreferences(profile: Profile) {
 export function hasTag(word: Word, tag: string) {
   return !tag || word.tags.some((t) => t.trim().toLowerCase() === tag.trim().toLowerCase());
 }
+
+export async function setStarred(wordId: string, starred: boolean) {
+  // Read the latest grade inside the write transaction. IndexedDB's native
+  // structured clone also preserves dates created in a different JS realm.
+  await db.transaction('rw', db.cards, async () => {
+    const current = await db.cards.get(wordId);
+    if (!current) throw new Error('Missing word');
+    await db.cards.put({ ...current, starred });
+  });
+}
+export function reviewsBetween(start: string, end: string) {
+  return db.reviews.where('day').between(start, end, true, true).toArray();
+}

@@ -96,8 +96,11 @@ export default function App() {
       clearInterval(timer);
     };
   }, [run]);
-  useEffect(() => {
-    scroll.current?.scrollTo(0, 0);
+  const bankOffset = useRef(0);
+  useLayoutEffect(() => {
+    const inBank = page === 'Word Bank' || page === 'Skipped';
+    if (!inBank) bankOffset.current = 0;
+    scroll.current?.scrollTo(0, inBank && !run ? bankOffset.current : 0);
   }, [page, run]);
   if (failed || !library)
     return (
@@ -150,10 +153,24 @@ export default function App() {
         </header>
       )}
       <main ref={scroll} className="scroll">
+        {current === 'Word Bank' && (
+          <div hidden={!!run}>
+            <WordBankPage
+              key={page}
+              {...{ library, refresh, day }}
+              start={(next) => {
+                bankOffset.current = scroll.current?.scrollTop ?? 0;
+                setRun(next);
+              }}
+              skipped={page === 'Skipped'}
+            />
+          </div>
+        )}
         {run ? (
           <StudySession
             library={library}
             initial={run}
+            returnLabel={current === 'Word Bank' ? 'BACK TO WORD BANK' : 'BACK HOME'}
             muted={muted}
             exit={async () => {
               await refresh();
@@ -168,9 +185,7 @@ export default function App() {
             backup={() => setPage('Backup')}
             bank={() => setPage('Word Bank')}
           />
-        ) : current === 'Word Bank' ? (
-          <WordBankPage key={page} {...{ library, refresh }} skipped={page === 'Skipped'} />
-        ) : page === 'Import' ? (
+        ) : current === 'Word Bank' ? null : page === 'Import' ? (
           <ImportPage refresh={refresh} bank={() => setPage('Word Bank')} />
         ) : (
           <SettingsPage

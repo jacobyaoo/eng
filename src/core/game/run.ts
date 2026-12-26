@@ -5,6 +5,8 @@ import type {
   QueueItem,
   QueueOptions,
   ReviewMode,
+  RecordAnswerResult,
+  RunReport,
   RunState,
   ScoreBreakdown,
   TodayQueueResult,
@@ -108,6 +110,7 @@ export interface ApplyHandInput {
   /** Optional unlocked modes for generating shop offers if this hand finishes the blind. */
   unlockedModes?: ReadonlySet<ReviewMode> | ReadonlyArray<ReviewMode>;
   rng?: () => number;
+  result?: Pick<RecordAnswerResult, 'xpEarned' | 'masteryAfter' | 'masteryBefore' | 'becameShiny'>;
 }
 
 export interface ApplyHandResult {
@@ -134,6 +137,23 @@ export function popNextRunItem(runState: RunState): {
       delayedNewQueue: popped.delayedNewQueue,
       handsRemaining: popped.batchQueue.length + popped.delayedNewQueue.length,
     },
+  };
+}
+
+function updateReport({ runState, item, result, correct, usedHint }: ApplyHandInput): RunReport | undefined {
+  // Never inflate accuracy or XP by replaying the overtime wave.
+  if (runState.phase === 'overtime') return runState.report;
+  const report: RunReport = runState.report ?? {
+    answered: 0, correct: 0, hinted: 0, xp: 0, misses: [], newCrowns: 0, newShinies: 0,
+  };
+  return {
+    answered: report.answered + 1,
+    correct: report.correct + Number(correct),
+    hinted: report.hinted + Number(!!usedHint),
+    xp: report.xp + (result?.xpEarned ?? 0),
+    misses: correct ? report.misses : [...report.misses, item],
+    newCrowns: report.newCrowns + Number(result?.masteryAfter === 'Crown' && result.masteryBefore !== 'Crown'),
+    newShinies: report.newShinies + Number(!!result?.becameShiny),
   };
 }
 
@@ -230,7 +250,11 @@ export function applyHandToRunState(input: ApplyHandInput): ApplyHandResult {
   let goldEarned = 0;
   let nextShop = runState.shop ?? null;
 
-  if (blindFinished) {
+  if (blindFinished && runState.practiceMode) {
+    // A practice round always ends after its last card, regardless of score.
+    nextPhase = 'completed';
+    nextShop = null;
+  } else if (blindFinished) {
     const plan = getCurrentBlindPlan(runState);
     const blinds = runState.blinds ?? [];
     const hasNextBlind = runState.blindIndex + 1 < blinds.length;
@@ -265,6 +289,7 @@ export function applyHandToRunState(input: ApplyHandInput): ApplyHandResult {
     currentScore: nextCurrentScore,
     totalScore: nextTotalScore,
     wordsAnswered: nextWordsAnswered,
+    report: updateReport(input),
     handsRemaining: remainingInBlind,
     combo: nextCombo,
     bestCombo: nextBestCombo,
@@ -444,6 +469,7 @@ export function createRunManager(database: WordDungeonDB = db): RunManager {
   const engine = createLearningEngine(database);
 
   async function saveRunState(runState: RunState): Promise<RunState> {
+    if (runState.practiceMode) throw new Error('Practice cannot replace a daily run.');
     const withId: RunState = { ...runState, id: ACTIVE_RUN_ID };
     if (runState.isUltimateBoss && runState.phase === 'completed' &&
         runState.blindCleared && runState.wordsAnswered && runState.blinds?.length) {

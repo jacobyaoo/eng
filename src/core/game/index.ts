@@ -4,3 +4,4 @@ export * from './scoring';
 export * from './shop';
 export * from './run';
 export * from './milestones';
+export * from './practice';

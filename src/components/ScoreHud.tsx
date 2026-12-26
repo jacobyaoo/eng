@@ -97,7 +97,12 @@ export function ScoreHud({
   return (
     <div className="scoreboard">
       <header className="row game-head">
-        <button className="icon" aria-label="Pause run" disabled={busy} onClick={leave}>
+        <button
+          className="icon"
+          aria-label={run.practiceMode ? 'Exit practice' : 'Pause run'}
+          disabled={busy}
+          onClick={leave}
+        >
           <Icon name="close" size={16} />
         </button>
         <Chip
@@ -109,11 +114,11 @@ export function ScoreHud({
                 : 'spade'
           }
         />
-        <h2>{ultimate ? 'ULTIMATE BOSS' : plan.label.toUpperCase()}</h2>
+        <h2>{ultimate && !run.practiceMode ? 'ULTIMATE BOSS' : plan.label.toUpperCase()}</h2>
         <b className="gold flex items-center">
           <Sprite name="flame" />×{run.combo}
         </b>
-        <b className="gold">${run.gold}</b>
+        {!run.practiceMode && <b className="gold">${run.gold}</b>}
         <button className="badge" aria-label={'Speed: ' + speed} onClick={toggle}>
           {{ normal: '1×', fast: '2×', instant: 'Instant' }[speed]}
           <Icon name="speed" size={14} />
@@ -143,7 +148,11 @@ export function ScoreHud({
             : 'No hint · +2 Mult on a correct answer'}
         </small>
       )}
-      <MiniJokers run={run} lit={view.current?.source} />
+      {run.practiceMode ? (
+        <small className="practice-note">Practice · No XP or schedule changes</small>
+      ) : (
+        <MiniJokers run={run} lit={view.current?.source} />
+      )}
       <div className="row queue-line">
         <small>
           {run.phase === 'overtime' ? 'Overtime' : 'Card'} {index} / {total}

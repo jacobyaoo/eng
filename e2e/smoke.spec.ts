@@ -294,3 +294,97 @@ test('Study time survives reload and a wrong answer sends only one vibration', a
   await expect(page.locator('.wrong')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-pulses', '30');
 });
+
+test('filtered practice, missed-word retries and return leave a paused run intact', async ({
+  page,
+}) => {
+  await home(page);
+  await starter(page);
+  await page.getByText('START DAILY RUN').click();
+  await page.getByText('GOT IT · RECALL LATER').click();
+  await page.getByLabel('Pause run').click();
+  const before = await backup(page);
+  await page.getByRole('button', { name: 'Word Bank', exact: true }).click();
+  await page.getByLabel('Search words').fill('accessibility');
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Dictation', { exact: true }).click();
+  await dialog.getByText('START PRACTICE').click();
+  await page.getByLabel('Spelling').fill('incorrect');
+  await page.getByLabel('Spelling').press('Enter');
+  await page.getByText('FINISH PRACTICE').click();
+  await expect(page.locator('.result-grid')).toContainText('0/1');
+  await page.getByRole('heading', { name: 'MISSED WORDS' }).click();
+  await expect(page.locator('.mistakes details')).toContainText('accessibility');
+  await page.getByText('Practise missed words').click();
+  await page.getByLabel('Spelling').fill('accessibility');
+  await page.getByLabel('Spelling').press('Enter');
+  await page.getByText('FINISH PRACTICE').click();
+  await expect(page.locator('.result-grid')).toContainText('1/1');
+  await page.getByText('BACK TO WORD BANK').click();
+  await expect(page.getByLabel('Search words')).toHaveValue('accessibility');
+  const after = await backup(page);
+  expect(after.runState).toEqual(before.runState);
+  expect(after.reviews).toEqual(before.reviews);
+  expect(after.cards).toEqual(before.cards);
+  expect(after.profile.xp).toEqual(before.profile.xp);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByText('RESUME RUN').click();
+  await expect(page.locator('.queue-line')).toContainText('Card 2');
+});
+test('zero due on exam eve allows a boss trial with no saved progress', async ({ page }) => {
+  await home(page, '2027-04-08');
+  await starter(page);
+  await page.getByText('FREE PRACTICE').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Boss trial').click();
+  await dialog.getByText('START PRACTICE').click();
+  await expect(page.locator('.game-head')).toContainText('BOSS TRIAL');
+  await page.locator('.choices button').first().click();
+  await expect(page.locator('.next')).toBeVisible();
+  await page.getByLabel('Exit practice').click();
+  const data = await backup(page);
+  expect(data.reviews).toHaveLength(0);
+  expect(data.profile.bossClearedDay).toBeUndefined();
+  expect(data.runState).toBeFalsy();
+});
+
+test('word bank stars and recent graded misses are filterable and independent of FSRS', async ({
+  page,
+}) => {
+  await home(page);
+  await starter(page);
+  const data = await backup(page);
+  const word = data.words.find((w) => w.headword === 'accessibility')!;
+  data.reviews.push({
+    id: 'miss1',
+    wordId: word.id,
+    day: '2026-12-31',
+    ts: Date.parse('2026-12-31T05:00Z'),
+    mode: 'mcq',
+    rating: 1,
+  });
+  await restore(page, data);
+  await page.getByRole('button', { name: 'Word Bank', exact: true }).click();
+  await page.getByText('Missed · 7d').click();
+  await expect(page.locator('.bank-word')).toHaveCount(1);
+  await page.locator('.bank-word summary').click();
+  await expect(page.locator('.schedule')).toContainText('New');
+  const star = page.getByRole('button', { name: 'Star accessibility', exact: true });
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await page.getByRole('button', { name: 'Word Bank', exact: true }).click();
+  await page.getByRole('button', { name: 'Starred', exact: true }).click();
+  await expect(page.locator('.bank-word')).toHaveCount(1);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('1 WORD IN SELECTION');
+  await page.keyboard.press('Escape');
+  const after = await backup(page);
+  expect(after.cards.find((c) => c.wordId === word.id)).toEqual({
+    ...data.cards.find((c) => c.wordId === word.id),
+    starred: true,
+  });
+  expect(after.reviews).toEqual(data.reviews);
+});

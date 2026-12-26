@@ -32,6 +32,7 @@ export interface Card {
   fsrs: FsrsCard;
   lastLoggedDay: string | null;
   knownSkipped?: boolean;
+  starred?: boolean;
   shiny: boolean;
   rarity: CardRarity;
 }
@@ -120,12 +121,7 @@ export interface DelayedNewQueueItem {
   triggerAfter: number;
 }
 
-export type JokerId =
-  | 'phonetic'
-  | 'etymology'
-  | 'scholar'
-  | 'safety_net'
-  | 'high_streak';
+export type JokerId = 'phonetic' | 'etymology' | 'scholar' | 'safety_net' | 'high_streak';
 
 export type CardEnhancement = 'none' | 'foil' | 'polychrome';
 
@@ -212,7 +208,22 @@ export interface ShopState {
   rerollCount: number;
 }
 
+export type PracticeMode = ReviewMode | 'mixed' | 'boss';
+
+export interface RunReport {
+  answered: number;
+  correct: number;
+  hinted: number;
+  xp: number;
+  misses: QueueItem[];
+  newCrowns: number;
+  newShinies: number;
+}
+
 export interface RunState {
+  /** Only in memory. Practice never replaces a persisted daily run. */
+  practiceMode?: PracticeMode | 'retry';
+  report?: RunReport;
   id?: string;
   seed: string;
   logicalDay: string;

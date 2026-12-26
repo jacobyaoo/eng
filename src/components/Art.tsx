@@ -1,6 +1,8 @@
 import type { MasteryLevel } from '../types';
 
 const paths = {
+  star: 'M12 2l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1Z',
+  search: 'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6',
   swords:
     'm3 3 4 1 12 12-3 3L4 7zM14 20l6-6m-3 3 5 5M14 7l3-3 4-1-1 4-3 3M7 14l-3 3 3 3 3-3M4 14l6 6m-3-3-5 5',
   chart: 'M3 20v-6h4v6zM10 20V9h4v11zM17 20V4h4v16z',

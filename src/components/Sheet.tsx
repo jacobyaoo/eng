@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Art';
 import '../styles/sheet.css';
 
@@ -18,7 +19,7 @@ export function Sheet({
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  return (
+  return createPortal(
     <dialog ref={ref} aria-labelledby={id} className="sheet" onCancel={dismiss}>
       <header className="row">
         <h2 id={id}>{title}</h2>
@@ -27,6 +28,7 @@ export function Sheet({
         </button>
       </header>
       <div className="sheet-body">{children}</div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

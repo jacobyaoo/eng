@@ -16,6 +16,7 @@ import { diffLogicalDays } from '../core/date';
 import { shouldRemindBackup } from '../db/backup';
 import { importRowsIntoDatabase } from '../db/database';
 import { Sprite, Chip, Icon, levels } from '../components/Art';
+import { PracticePicker } from '../components/PracticePicker';
 import { TimeEstimate } from '../components/TimeEstimate';
 import { hasTag, type Library } from '../components/library';
 import type { TodayQueueResult } from '../types';
@@ -376,20 +377,28 @@ export default function HomePage({
           </button>
         )}
         {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy || (!queue && !error)} onClick={() => enter()}>
-          {busy
-            ? 'LOADING…'
-            : empty
-              ? 'ADD STARTER DECK'
-              : resume
-                ? 'RESUME ' + (paused.phase === 'shop' ? 'SHOP' : 'RUN')
-                : queue?.batchQueue.length
-                  ? 'START DAILY RUN'
-                  : queue?.reviewCapReached
-                    ? 'OPEN WORD BANK'
-                    : 'NO CARDS DUE · WORD BANK'}
-          <Icon name="arrow" />
-        </button>
+        {!empty &&
+        queue &&
+        !resume &&
+        !remaining?.length &&
+        filtered.some((w) => !library.cards.get(w.id)?.knownSkipped) ? (
+          <PracticePicker primary words={filtered} cards={library.cards} start={start} />
+        ) : (
+          <button className="primary" disabled={busy || (!queue && !error)} onClick={() => enter()}>
+            {busy
+              ? 'LOADING…'
+              : empty
+                ? 'ADD STARTER DECK'
+                : resume
+                  ? 'RESUME ' + (paused.phase === 'shop' ? 'SHOP' : 'RUN')
+                  : queue?.batchQueue.length
+                    ? 'START DAILY RUN'
+                    : queue?.reviewCapReached
+                      ? 'OPEN WORD BANK'
+                      : 'NO CARDS DUE · WORD BANK'}
+            <Icon name="arrow" />
+          </button>
+        )}
       </div>
     </div>
   );

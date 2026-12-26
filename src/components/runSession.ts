@@ -8,8 +8,9 @@ import {
   popNextRunItem,
   saveRunState,
   getRemainingRunQueue,
+  type ApplyHandResult,
 } from '../core/game';
-import type { RunState, QueueItem, AnswerOutcome } from '../types';
+import type { RunState, QueueItem, AnswerOutcome, Card, RecordAnswerResult } from '../types';
 
 // Hold the unpopped queue until both the review and the hand are committed.
 // A paused tab must not overwrite a newer hand or shop purchase.
@@ -25,7 +26,33 @@ export function transition<T>(before: RunState, change: () => Promise<T>) {
     },
   );
 }
-export function playHand(before: RunState, outcome: AnswerOutcome, known: boolean) {
+export interface Feedback {
+  result?: RecordAnswerResult;
+  hand: ApplyHandResult;
+  correct: boolean;
+}
+
+export async function playHand(
+  before: RunState,
+  outcome: AnswerOutcome,
+  known: boolean,
+  practiceCard?: Card,
+): Promise<{ next: RunState; feedback?: Feedback }> {
+  if (before.practiceMode) {
+    const { item, runState } = popNextRunItem(before);
+    if (known || !item || item.kind !== 'practice' || item.wordId !== outcome.wordId) {
+      throw new Error('Unexpected practice card');
+    }
+    const hand = applyHandToRunState({
+      runState,
+      item: { ...item, mode: outcome.mode },
+      correct: outcome.correct,
+      usedHint: outcome.usedHint,
+      card: practiceCard,
+      intervalDays: practiceCard?.fsrs.scheduled_days,
+    });
+    return { next: hand.runState, feedback: { hand, correct: outcome.correct } };
+  }
   return transition(before, async () => {
     const { item, runState } = popNextRunItem(before);
     if (!item || item.wordId !== outcome.wordId) throw Error('Unexpected card');
@@ -66,6 +93,7 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
       correct: outcome.correct,
       usedHint: outcome.usedHint,
       card,
+      result,
       intervalDays: card?.fsrs.scheduled_days ?? 0,
       unlockedModes: final ? deriveUnlockedReviewModes(await db.cards.toArray()) : undefined,
     });
@@ -73,7 +101,6 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
     return { next, feedback: result ? { result, hand, correct: outcome.correct } : undefined };
   });
 }
-export type Feedback = NonNullable<Awaited<ReturnType<typeof playHand>>['feedback']>;
 export function cardProgress(run: RunState, skipped: Set<string>) {
   const count = (items: QueueItem[]) =>
     items.reduce(

@@ -1,0 +1,177 @@
+.practice-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid #8c7551;
+  border-radius: 11px;
+  background: linear-gradient(#513952, #342845);
+  box-shadow:
+    inset 0 1px #fff2,
+    0 3px #110a22;
+  font-weight: 700;
+  color: var(--gold);
+}
+.practice-open:hover {
+  border-color: var(--gold);
+}
+.sheet .practice-kicker {
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--gold);
+}
+.practice-types {
+  margin: 14px 0 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.practice-types button {
+  background: #16142e;
+  border: 1px solid #534970;
+  border-radius: 10px;
+  font-weight: 700;
+  box-shadow: 0 2px #0c0b1f;
+}
+.practice-types button:last-child {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  color: #ffa990;
+}
+.practice-types button[aria-pressed='true'] {
+  border-color: #ffd16f;
+  background: linear-gradient(#ffdb83, #efb549);
+  box-shadow: 0 3px #965333;
+  color: #2b1b36;
+}
+.practice-config {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed #65527e;
+}
+.practice-config .row select {
+  width: 58%;
+}
+.practice-note {
+  text-align: center;
+  letter-spacing: 0.2px;
+  color: #c4bcee;
+}
+.game .study.results {
+  justify-content: center;
+  gap: 18px;
+}
+.results .paper.result {
+  padding: 24px clamp(12px, 5vw, 28px);
+  width: 98%;
+  align-self: center;
+  margin-top: 5px;
+  gap: 10px;
+  background:
+    radial-gradient(ellipse 60% 35% at 50% 0%, #fae3ab, transparent) padding-box,
+    linear-gradient(var(--paper), var(--paper)) padding-box,
+    linear-gradient(#fffdf4, #e7d4ad) border-box;
+}
+.results .paper h1 {
+  font-size: clamp(30px, 8vw, 38px);
+}
+.results .paper h2 {
+  font-size: 30px;
+  color: #a03b25;
+}
+.results .paper p {
+  font-size: 13px;
+}
+.results .paper .achieved {
+  color: #774c15;
+  font-weight: 700;
+}
+.results .ornament {
+  margin-top: 8px;
+}
+.result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  width: 100%;
+  margin-block: 4px;
+}
+.result-grid > div {
+  font-size: 12px;
+  color: #645371;
+  font-weight: 600;
+}
+.result-grid > div + div {
+  border-left: 1px solid #dfccb0;
+}
+.result-grid b {
+  display: block;
+  color: #332448;
+  font: 32px/1 var(--pixel);
+}
+.mistakes summary {
+  gap: 10px;
+  margin: -6px 2px 8px;
+}
+.mistakes summary h2 {
+  margin-right: auto;
+}
+.mistakes summary b {
+  font: 25px/1 var(--pixel);
+}
+.mistakes details > div {
+  border-top: 1px solid #51456f;
+  padding: 10px 0;
+}
+.mistakes details > div b {
+  font:
+    bold 19px Georgia,
+    serif;
+}
+.mistakes details p {
+  margin-top: 3px;
+}
+.mistakes details small {
+  margin-top: 5px;
+  font-weight: 500;
+}
+.mistakes > small {
+  text-align: center;
+  margin-top: 10px;
+}
+.mistakes > .secondary {
+  background: #3a305f;
+  min-height: 48px;
+  padding-block: 8px;
+}
+@media (max-width: 350px) {
+  .practice-config .row select {
+    padding: 6px;
+    font-size: 14px;
+  }
+  .practice-open {
+    padding-inline: 9px;
+  }
+}
+@media (max-height: 735px), (max-width: 350px) {
+  dialog.sheet:has(.practice-types) .sheet-body {
+    gap: 12px;
+    padding: 14px 16px 20px;
+  }
+  dialog.sheet:has(.practice-types) {
+    max-height: calc(var(--visible, 100dvh) - 28px);
+  }
+  .practice-types {
+    margin-block: 9px;
+    gap: 7px;
+  }
+  .practice-config {
+    padding-top: 10px;
+    gap: 8px;
+  }
+}

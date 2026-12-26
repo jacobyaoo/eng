@@ -1,4 +1,4 @@
-import { BossBanner } from '../components/Exam';
+import { RunResult } from '../components/RunResult';
 import { useEffect, useRef, useState } from 'react';
 import { isRunStateStale } from '../core/engine';
 import {
@@ -23,11 +23,12 @@ import { Shop } from '../components/Jokers';
 interface SessionProps {
   library: Library;
   initial: RunState;
+  returnLabel: string;
   muted: boolean;
   exit: () => Promise<void>;
 }
 const speeds: AnimationSpeed[] = ['normal', 'fast', 'instant'];
-export default function StudySession({ library, initial, muted, exit }: SessionProps) {
+export default function StudySession({ library, initial, muted, exit, returnLabel }: SessionProps) {
   const [run, setRun] = useState(initial);
   const [settings, setSettings] = useState(library.profile.settings);
   const [error, setError] = useState('');
@@ -39,6 +40,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
   function configure(changes: Partial<typeof settings>) {
     const updated = { ...settings, ...changes };
     setSettings(updated);
+    if (run.practiceMode) return;
     saveStudySettings(library.profile.id, updated).catch(() =>
       setError('Preference changed for this run only.'),
     );
@@ -128,20 +130,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
           <button onClick={leave}>Pause run</button>
         </div>
       ) : run.phase === 'completed' ? (
-        <div className="study justify-center text-center">
-          {ultimate && run.blindCleared && <BossBanner won />}
-          <section className="paper result">
-            <Sprite name="Crown" />
-            <h1>RUN COMPLETE</h1>
-            <h2>{run.totalScore} POINTS</h2>
-            <p>
-              {run.wordsAnswered} answers · Best combo ×{run.bestCombo} · ${run.gold}
-            </p>
-          </section>
-          <button className="primary" onClick={leave}>
-            BACK HOME <Icon name="arrow" />
-          </button>
-        </div>
+        <RunResult run={run} words={library.words} {...{ returnLabel, leave, advance }} />
       ) : item && word ? (
         <div className={'study battle ' + item.mode + (ultimate ? ' ultimate-battle' : '')}>
           <Turn
@@ -225,11 +214,11 @@ function Turn({
   const view = useScore(feedback?.hand.scoreBreakdown, speed, muted, settled?.combo ?? 0);
   const card = cards.get(word.id);
   const [interval] = useState(() => card?.fsrs.scheduled_days ?? 0);
-  const level = feedback?.result.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
+  const level = feedback?.result?.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
   const enhancement = feedback?.hand.scoreBreakdown.enhancement ?? resolveCardEnhancement(card);
   const foil = enhancement !== 'none';
   const shiny = card?.shiny;
-  const discovered = feedback?.result.becameShiny;
+  const discovered = feedback?.result?.becameShiny;
   const current =
     view.done && settled
       ? {
@@ -276,11 +265,12 @@ function Turn({
           isPostQueuePractice: item.kind === 'practice',
         },
         known,
+        card,
       );
       if (outcome && !outcome.correct && settings.vibrateOnMiss !== false) vibrateOnMiss();
       if (known && card) cards.set(word.id, { ...card, knownSkipped: true });
       if (outcome) {
-        cards.set(word.id, outcome.result.card);
+        if (outcome.result) cards.set(word.id, outcome.result.card);
         setAnswer(value);
         setFeedback(outcome);
       } else advance(next);
@@ -494,8 +484,9 @@ function Turn({
         <div className="stack text-center">
           <b role="status" className={feedback.correct ? 'success' : 'miss'}>
             {discovered && <span className="shiny-reward">✦ Shiny unlocked!</span>}
-            {feedback.correct ? '✓ Correct' : '✕ Incorrect'}　+{feedback.result.xpEarned} XP
-            {feedback.result.rating === 2 ? ' · Hard' : ''}
+            {feedback.correct ? '✓ Correct' : '✕ Incorrect'}
+            {feedback.result?.fsrsRecorded ? `　+${feedback.result.xpEarned} XP` : ' · Practice'}
+            {feedback.result?.rating === 2 ? ' · Hard' : ''}
           </b>
           {view.caption && <small className="score-caption">{view.caption}</small>}
           {!feedback.correct && q.mode !== 'mcq' && <p>Your answer: {answer}</p>}
@@ -503,7 +494,9 @@ function Turn({
             {settled?.phase === 'shop'
               ? 'ENTER SHOP'
               : settled?.phase === 'completed'
-                ? 'FINISH RUN'
+                ? run.practiceMode
+                  ? 'FINISH PRACTICE'
+                  : 'FINISH RUN'
                 : settled?.phase === 'unmet'
                   ? 'BLIND RESULT'
                   : 'NEXT CARD'}{' '}
