@@ -186,7 +186,7 @@ export default function App() {
             bank={() => setPage('Word Bank')}
           />
         ) : current === 'Word Bank' ? null : page === 'Import' ? (
-          <ImportPage refresh={refresh} bank={() => setPage('Word Bank')} />
+          <ImportPage words={library.words} refresh={refresh} bank={() => setPage('Word Bank')} />
         ) : (
           <SettingsPage
             key={page}

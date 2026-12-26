@@ -13,7 +13,7 @@ import {
   type ImportMergeResult,
   type ImportOptions,
   type RawWordImportRow,
-} from '../core/import';
+} from '../core/wordImport';
 import { createInitialCard } from '../core/scheduler';
 
 export const DEFAULT_DB_NAME = 'WordDungeonDB';
@@ -83,7 +83,7 @@ export async function importRowsIntoDatabase(
 
     if (mergeResult.createdWords.length > 0) {
       const newCards = mergeResult.createdWords.map((w) => createInitialCard(w.id, now));
-      await database.cards.bulkPut(newCards);
+      await database.cards.bulkAdd(newCards);
     }
 
     return mergeResult;
