@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Icon } from './Art';
 import '../styles/exam.css';
 
-function Crest({ won }: { won: boolean }) {
+export function Crest({ won }: { won: boolean }) {
   return (
     <svg
       className="crest"

@@ -1,7 +1,11 @@
+import { challenge } from '../components/challenges';
+import '../styles/dungeon.css';
 import { OfflineNotice } from '../components/Offline';
 import { BossBanner } from '../components/Exam';
 import {
   getExamMilestoneState,
+  buildPaper4SpeakingSprint,
+  saveRunState,
   splitQueueIntoBlinds,
   loadRunState,
   resumeOrRefreshRun,
@@ -75,7 +79,7 @@ export default function HomePage({
           setWon(
             saved?.logicalDay === day &&
               saved.phase === 'completed' &&
-              !!saved.blinds?.length &&
+              !!saved.isUltimateBoss &&
               !!saved.blindCleared,
           );
           setPaused(
@@ -93,8 +97,6 @@ export default function HomePage({
     };
   }, [tag, library, day]);
   const resume = paused && (paused.activeTagFilter?.[0] ?? '') === tag;
-  const plans = resume ? paused.blinds : splitQueueIntoBlinds(queue?.batchQueue ?? []);
-  const quick = plans?.length === 1 ? plans[0] : undefined;
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
   const counts = levels.map((l) => filtered.filter((w) => mastery.get(w.id) === l).length);
@@ -111,7 +113,22 @@ export default function HomePage({
   const due = shouldRemindBackup(p);
   const age = p.lastBackupDay && queue ? diffLogicalDays(p.lastBackupDay, queue.logicalDay) : 0;
   const oralTag = tags.find((t) => t.toLowerCase() === 'speaking');
-  async function enter(deck = tag) {
+  const cards = [...library.cards.values()];
+  const oral = speaking
+    ? buildPaper4SpeakingSprint({ words, cards, profile: p, speakingTag: oralTag })
+    : undefined;
+  const extra =
+    (queue?.isSprint || exam === 1) && queue && !paused && !won
+      ? challenge(queue, filtered, cards, exam === 1)
+      : undefined;
+  const boss = extra?.isUltimateBoss ? extra : undefined;
+  const plans = resume
+    ? paused.blinds
+    : (boss?.blinds ?? splitQueueIntoBlinds(queue?.batchQueue ?? []));
+  const quick = plans?.length === 1 ? plans[0] : undefined;
+  const done = filtered.filter((w) => library.cards.get(w.id)?.lastLoggedDay === day).length;
+  const total = done + (queue?.batchQueue.length ?? 0);
+  async function enter(deck = tag, special = deck === tag ? boss : undefined) {
     setBusy(true);
     setError('');
     try {
@@ -123,6 +140,17 @@ export default function HomePage({
       } else {
         const options = { tags: deck ? [deck] : [] };
         const saved = await loadRunState();
+        if (special) {
+          if (
+            (saved?.logicalDay === day && saved.phase !== 'completed') ||
+            special.logicalDay !== day
+          ) {
+            await refresh();
+            return;
+          }
+          start(await saveRunState(special));
+          return;
+        }
         const sameDeck = (saved?.activeTagFilter?.[0] ?? '') === deck;
         const continuing =
           saved?.logicalDay === day && saved.phase && saved.phase !== 'completed' && sameDeck;
@@ -207,7 +235,9 @@ export default function HomePage({
           <button className="oral" disabled={busy} onClick={() => enter(oralTag)}>
             <Icon name="sound" size={34} />
             <b>
-              <small>PAPER 4 · SPEAKING</small>Practise speaking words
+              <small>PAPER 4 · SPEAKING</small>
+              {oral?.readinessPercent}% ready · {oral?.masteredCount}/{oral?.totalSpeakingWords}{' '}
+              mastered
             </b>
             <Icon name="arrow" />
           </button>
@@ -249,20 +279,37 @@ export default function HomePage({
           )}
           <b className="gold flex items-center gap-1">
             <Icon name="clock" size={17} />
-            {queue ? '~' + minutes(queue) + ' min' : '…'}
+            {queue
+              ? '~' + minutes(boss ? { ...queue, batchQueue: boss.batchQueue } : queue) + ' min'
+              : '…'}
           </b>
         </div>
         <p>
-          {queue?.dueQueue.length ?? '–'} reviews　·　{queue?.newQueue.length ?? '–'} new words
+          {queue?.dueQueue.length ?? '–'} {queue?.dueQueue.length === 1 ? 'review' : 'reviews'}　·　
+          {queue?.newQueue.length ?? '–'} new {queue?.newQueue.length === 1 ? 'word' : 'words'}
         </p>
+        {!!total && !empty && (
+          <div className="daily-line">
+            <progress aria-label="Daily words" max={total} value={done} />
+            <small>
+              {done}/{total} today
+            </small>
+          </div>
+        )}
+        {extra && !boss && (
+          <button className="drill" disabled={busy} onClick={() => enter(tag, extra)}>
+            Practise weakest {extra.handsRemaining} · No XP <Icon name="arrow" size={16} />
+          </button>
+        )}
         {queue?.isSprint && <p className="gold">New words paused · Weakest first</p>}
         {quick ? (
           <div className="quick-plan">
-            <Chip symbol={exam === 1 ? 'skull' : 'spade'} />
+            <Chip symbol={quick.isUltimateBoss ? 'skull' : 'spade'} />
             <div>
-              <h2>{exam === 1 ? 'ULTIMATE BOSS' : 'QUICK BLIND'}</h2>
+              <h2>{quick.isUltimateBoss ? 'ULTIMATE BOSS' : quick.label.toUpperCase()}</h2>
               <small>
-                One round · {quick.items.length} {quick.items.length === 1 ? 'word' : 'words'}
+                {quick.isUltimateBoss ? 'No hints +2 Mult' : 'One round'} · {quick.items.length}{' '}
+                {quick.items.length === 1 ? 'word' : 'words'}
               </small>
             </div>
             <div className="quick-target">
@@ -338,7 +385,7 @@ export default function HomePage({
               ? 'ADD STARTER DECK'
               : resume
                 ? 'RESUME ' + (paused.phase === 'shop' ? 'SHOP' : 'RUN')
-                : queue?.batchQueue.length
+                : boss || queue?.batchQueue.length
                   ? 'START DAILY RUN'
                   : 'NO CARDS DUE · WORD BANK'}
           <Icon name="arrow" />

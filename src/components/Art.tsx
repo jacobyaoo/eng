@@ -128,7 +128,13 @@ export function Castle() {
         <path fill="#ef586a" d="M314 3h11l-3 2 3 2h-11z" />
         <use href="#turret" transform="translate(327 63) scale(.75)" />
         <path fill="#2a1648" d="M281 70V47h8v4h8v-4h6v4h9v-4h8v4h8v-4h8v19Z" />
-        <path stroke="#eb945e" strokeWidth="3" strokeDasharray="2 4" d="M283 55H334M288 61h42" />
+        <path
+          className="lamps"
+          stroke="#eb945e"
+          strokeWidth="3"
+          strokeDasharray="2 4"
+          d="M283 55H334M288 61h42"
+        />
         <use href="#turret" transform="translate(285 70) scale(.68)" />
         <use href="#turret" transform="translate(341 62) scale(.95)" />
       </g>

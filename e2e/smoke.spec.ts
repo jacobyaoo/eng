@@ -24,13 +24,11 @@ async function backup(page: Page): Promise<BackupPayload> {
 }
 async function restore(page: Page, data: BackupPayload) {
   page.once('dialog', (d) => d.accept());
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'data.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(data)),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'data.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
   await expect(page.getByText(/Restored 20/)).toBeVisible();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
 }
@@ -150,6 +148,7 @@ test('manual Gist sync rejects public uploads, merges twice and never backs up t
   const data: BackupPayload = JSON.parse(content);
   data.words.push({ ...data.words[0], headword: 'adventure', id: 'new-word' });
   data.cards.push({ ...data.cards[0], wordId: 'new-word' });
+  data.cards[0].shiny = true;
   data.profile.examDate = '2028-01-01';
   content = JSON.stringify(data);
   for (let i = 0; i < 2; i++) {
@@ -161,6 +160,7 @@ test('manual Gist sync rejects public uploads, merges twice and never backs up t
   await expect(cloud.getByRole('status')).toContainText('Offline');
   const merged = await backup(page);
   expect(merged.words).toHaveLength(21);
+  expect(merged.cards.find((c) => c.wordId === data.cards[0].wordId)?.shiny).toBe(true);
   expect(merged.profile.examDate).toBe('2027-04-09');
   expect(merged.profile.cloudBackup?.lastSyncTs).toBeTruthy();
   expect(JSON.stringify(merged)).not.toContain(secret);
@@ -185,8 +185,90 @@ test('exam eve clear earns the badge and survives reload', async ({ page }) => {
   await expect(page.locator('.game-head')).toContainText('ULTIMATE BOSS');
   await page.getByLabel('Spelling').fill('stationary');
   await page.getByLabel('Spelling').press('Enter');
+  await expect(page.locator('.counter.mult b')).toHaveText('3');
+  await expect(page.getByLabel('Boss health')).toHaveAttribute('value', '0');
   await page.getByText('FINISH RUN').click();
   await expect(page.locator('.victory')).toBeVisible();
   await page.reload();
   await expect(page.locator('.home .victory')).toBeVisible();
+});
+
+test('eligible Shiny upgrade is saved once and visible in the collection', async ({ page }) => {
+  await home(page);
+  await starter(page);
+  const data = await backup(page);
+  const word = data.words.find((w) => w.headword === 'stationary')!;
+  const card = data.cards.find((c) => c.wordId === word.id)!;
+  Object.assign(card.fsrs, {
+    reps: 5,
+    state: 2,
+    stability: 35,
+    difficulty: 5,
+    scheduled_days: 21,
+    due: '2026-12-31T00:00:00Z',
+    last_review: '2026-12-10T00:00:00Z',
+  });
+  await restore(page, data);
+  await page.getByText('START DAILY RUN').click();
+  await page.getByLabel('Spelling').fill('stationary');
+  await page.evaluate(() => {
+    Math.random = () => 0.01;
+  });
+  await page.getByLabel('Spelling').press('Enter');
+  await expect(page.getByText(/SHINY UNLOCKED/)).toBeVisible();
+  await page.reload();
+  const result = await backup(page);
+  expect(result.cards.find((c) => c.wordId === word.id)?.shiny).toBe(true);
+  expect(result.reviews).toHaveLength(1);
+  await page.getByRole('button', { name: 'Word Bank', exact: true }).click();
+  await page.getByLabel('Mastery').selectOption('Shiny');
+  await expect(page.locator('details.iridescent')).toHaveCount(1);
+});
+test('weakest drill pays no XP and does not reschedule due cards', async ({ page }) => {
+  await home(page, '2027-04-01');
+  await starter(page);
+  const data = await backup(page);
+  const word = data.words.find((w) => w.headword === 'stationary')!;
+  const card = data.cards.find((c) => c.wordId === word.id)!;
+  Object.assign(card.fsrs, {
+    reps: 3,
+    state: 2,
+    stability: 6,
+    difficulty: 5,
+    scheduled_days: 6,
+    due: '2027-04-01T00:00:00.000Z',
+    last_review: '2027-03-26T00:00:00.000Z',
+  });
+  await restore(page, data);
+  await page.locator('.drill').click();
+  await page.getByLabel('Spelling').fill('stationary');
+  await page.getByLabel('Spelling').press('Enter');
+  await expect(page.locator('.next')).toBeVisible();
+  await page.reload();
+  const result = await backup(page);
+  expect(result.profile.xp).toBe(data.profile.xp);
+  expect(result.reviews).toHaveLength(0);
+  expect(result.cards.find((c) => c.wordId === word.id)).toEqual(card);
+});
+test('Boss hint gives Hard without no-hint bonus', async ({ page }) => {
+  await home(page, '2027-04-08');
+  await starter(page);
+  const data = await backup(page);
+  const word = data.words.find((w) => w.headword === 'alleviate')!;
+  const card = data.cards.find((c) => c.wordId === word.id)!;
+  Object.assign(card.fsrs, {
+    reps: 1,
+    state: 2,
+    stability: 1,
+    difficulty: 5,
+    scheduled_days: 1,
+    due: '2027-04-08T00:00:00.000Z',
+    last_review: '2027-04-07T00:00:00.000Z',
+  });
+  await restore(page, data);
+  await page.getByText('START DAILY RUN').click();
+  await page.getByRole('button', { name: 'Hint', exact: true }).click();
+  await page.getByRole('button', { name: /減輕；緩和/ }).click();
+  await expect(page.locator('.score-caption')).toContainText('× 1 = 11');
+  await expect(page.getByRole('status')).toContainText('Hard');
 });

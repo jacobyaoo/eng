@@ -1,5 +1,5 @@
 import { BossBanner } from '../components/Exam';
-import { diffLogicalDays } from '../core/date';
+import { rewards } from '../components/challenges';
 import { useEffect, useRef, useState } from 'react';
 import { isRunStateStale } from '../core/engine';
 import {
@@ -67,9 +67,8 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
       exit().catch(() => setError('Could not return home. Please retry.'));
   }
   const plan = run.blinds?.[run.blindIndex];
-  const ultimate =
-    diffLogicalDays(run.logicalDay, library.profile.examDate) === 1 &&
-    run.blindIndex === (run.blinds?.length ?? 0) - 1;
+  const ultimate = !!run.isUltimateBoss;
+  const loot = rewards(run);
   const { item } = popNextRunItem(run);
   const word = library.words.find((w) => w.id === item?.wordId);
   const allCards = [...cards.values()];
@@ -132,12 +131,26 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
       ) : run.phase === 'completed' ? (
         <div className="study justify-center text-center">
           {ultimate && run.blindCleared && <BossBanner won />}
-          <section className="paper result">
+          <section className="paper result finish">
             <Icon name="Crown" size={46} />
-            <h1>RUN COMPLETE</h1>
+            <h1>
+              {run.blindType === 'boss' && run.currentScore >= run.targetScore
+                ? 'BOSS DEFEATED'
+                : 'RUN COMPLETE'}
+            </h1>
+            <div className="loot">
+              {[
+                '+' + loot.xp + ' XP',
+                '+' + loot.mastered.length + ' Crown',
+                '+' + loot.shiny.length + ' Shiny',
+              ].map((x) => (
+                <b key={x}>{x}</b>
+              ))}
+            </div>
             <h2>{run.totalScore} POINTS</h2>
             <p>
-              {run.wordsAnswered} answers · Best combo ×{run.bestCombo} · ${run.gold}
+              {run.wordsAnswered} {run.wordsAnswered === 1 ? 'answer' : 'answers'} · Best combo ×
+              {run.bestCombo} · ${run.gold}
             </p>
           </section>
           <button className="primary" onClick={leave}>
@@ -304,6 +317,8 @@ function Turn({
       <article
         className={
           'paper ' +
+          (feedback?.becameShiny ? 'unlocked ' : '') +
+          (card?.shiny ? 'iridescent ' : '') +
           (foil ? 'foil ' : '') +
           (feedback ? (feedback.correct ? 'won' : 'lost') : !label && showWord ? 'tilt' : '')
         }
@@ -313,7 +328,11 @@ function Turn({
             <Icon name={level} size={17} />
             {title}
           </b>
-          {foil && <span>✦ {enhancement === 'foil' ? 'Foil' : 'Polychrome'}</span>}
+          {card?.shiny ? (
+            <strong className="spark">✦ Shiny</strong>
+          ) : (
+            foil && <span>✦ {enhancement === 'foil' ? 'Foil' : 'Polychrome'}</span>
+          )}
           {showWord && (
             <button className="icon" aria-label="Play pronunciation" onClick={listen}>
               <Icon name="sound" />
@@ -489,7 +508,15 @@ function Turn({
             {feedback.correct ? '✓ Correct' : '✕ Incorrect'}　+{feedback.result.xpEarned} XP
             {feedback.result.rating === 2 ? ' · Hard' : ''}
           </b>
-          {view.caption && <small className="score-caption">{view.caption}</small>}
+          {feedback.becameShiny && (
+            <strong className="spark">✦ SHINY UNLOCKED · {word.headword}</strong>
+          )}
+          {view.caption && (
+            <small className="score-caption">
+              {view.caption}
+              {view.bonus ? ' · No hint +2M' : ''}
+            </small>
+          )}
           {!feedback.correct && q.mode !== 'mcq' && <p>Your answer: {answer}</p>}
           <button className="primary next" onClick={() => advance(feedback.hand.runState)}>
             {settled?.phase === 'shop'

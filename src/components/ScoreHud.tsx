@@ -1,3 +1,4 @@
+import { Crest } from './Exam';
 import { useEffect, useState, useRef } from 'react';
 import { reward } from '../audio';
 import type { AnimationSpeed, RunState, ScoreBreakdown } from '../types';
@@ -64,6 +65,7 @@ export function useScore(
     mult,
     done,
     current,
+    bonus: steps.slice(0, position + 1).some((s) => s.source === 'boss_twist:no_hints_bonus'),
     caption: score?.safetyNetTriggered
       ? 'Safety Net · Combo saved'
       : score?.correct
@@ -91,6 +93,8 @@ export function ScoreHud({
   busy: boolean;
 }) {
   const { index, total } = cardProgress(run, skipped);
+  const boss = run.blindType === 'boss';
+  const hp = Math.max(0, run.targetScore - run.currentScore);
   const plan = run.blinds![run.blindIndex];
   return (
     <>
@@ -98,17 +102,26 @@ export function ScoreHud({
         <button className="icon" aria-label="Pause run" disabled={busy} onClick={leave}>
           <Icon name="close" size={16} />
         </button>
-        <Chip
-          symbol={
-            ultimate || run.blindType === 'boss'
-              ? 'skull'
-              : run.blindType === 'big'
-                ? 'diamond'
-                : 'spade'
-          }
-        />
+        {boss ? (
+          <Crest won={!hp} />
+        ) : (
+          <Chip
+            symbol={
+              ultimate || run.blindType === 'boss'
+                ? 'skull'
+                : run.blindType === 'big'
+                  ? 'diamond'
+                  : 'spade'
+            }
+          />
+        )}
         <h2>{ultimate ? 'ULTIMATE BOSS' : plan.label.toUpperCase()}</h2>
-        <b className="gold flex items-center">
+        <b
+          className={
+            'combo flex items-center ' +
+            (run.combo >= 5 ? 'blaze' : run.combo >= 3 ? 'hot' : 'gold')
+          }
+        >
           <Icon name="flame" size={16} />×{run.combo}
         </b>
         <b className="gold">${run.gold}</b>
@@ -117,7 +130,16 @@ export function ScoreHud({
           <Icon name="speed" size={14} />
         </button>
       </header>
-      <section className="panel hud">
+      <section className={'panel hud' + (boss ? ' boss-hud' : '')}>
+        {boss && (
+          <div className="hp">
+            <small>
+              HP {hp}/{run.targetScore}
+            </small>
+            <progress aria-label="Boss health" value={hp} max={run.targetScore} />
+            {ultimate && <small>No hint +2M</small>}
+          </div>
+        )}
         <div className="row">
           <div className="grow">
             <small>TARGET {run.targetScore}</small>
@@ -125,6 +147,7 @@ export function ScoreHud({
           </div>
           {run.blindCleared && <b className="stamp">CLEARED</b>}
           <div className="counter">
+            {view.chips > 0 && <i key={'chip' + view.chips} aria-hidden="true" className="fly" />}
             <b key={view.chips}>{view.chips}</b>CHIPS
           </div>
           ×
@@ -132,7 +155,9 @@ export function ScoreHud({
             <b key={view.mult}>{view.mult}</b>MULT
           </div>
         </div>
-        <progress aria-label="Blind score" value={run.currentScore} max={run.targetScore} />
+        {!boss && (
+          <progress aria-label="Blind score" value={run.currentScore} max={run.targetScore} />
+        )}
       </section>
       <MiniJokers run={run} lit={view.current?.source} />
       <div className="row queue-line">

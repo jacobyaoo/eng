@@ -22,9 +22,11 @@ export default function WordBankPage({
   const list = words.filter(
     (w) =>
       hasTag(w, tag) &&
-      (level === 'Skipped'
-        ? cards.get(w.id)?.knownSkipped
-        : !level || mastery.get(w.id) === level) &&
+      (level === 'Shiny'
+        ? cards.get(w.id)?.shiny
+        : level === 'Skipped'
+          ? cards.get(w.id)?.knownSkipped
+          : !level || mastery.get(w.id) === level) &&
       [w.headword, w.zh, ...w.variants]
         .join(' ')
         .toLowerCase()
@@ -61,7 +63,7 @@ export default function WordBankPage({
         </select>
         <select aria-label="Mastery" value={level} onChange={(e) => setLevel(e.target.value)}>
           <option value="">All levels</option>
-          {[...levels, 'Skipped'].map((l) => (
+          {[...levels, 'Shiny', 'Skipped'].map((l) => (
             <option key={l}>{l}</option>
           ))}
         </select>
@@ -78,10 +80,11 @@ export default function WordBankPage({
         const tier = mastery.get(w.id) ?? 'Egg';
         const known = cards.get(w.id)?.knownSkipped;
         return (
-          <details className="panel" key={w.id}>
+          <details className={cards.get(w.id)?.shiny ? 'panel iridescent' : 'panel'} key={w.id}>
             <summary className="row">
               <span className="grow">
                 <b>{w.headword}</b>
+                {cards.get(w.id)?.shiny && <strong className="spark"> ✦ Shiny</strong>}
                 <small>{w.zh}</small>
               </span>
               <span

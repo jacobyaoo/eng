@@ -126,7 +126,9 @@ export async function pullGist(adapter: CloudBackupAdapter) {
         (!prev.knownSkipped &&
           new Date(f.last_review ?? 0).getTime() > (prev.fsrs.last_review?.getTime() ?? 0))
       ) {
-        cards.set(wordId, { ...c, wordId });
+        cards.set(wordId, { ...c, wordId, shiny: c.shiny || !!prev?.shiny });
+      } else if (c.shiny) {
+        prev.shiny = true;
       }
     }
     if ([...ids.values()].some((id) => !cards.has(id))) throw invalid;

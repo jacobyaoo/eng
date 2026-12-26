@@ -1,0 +1,244 @@
+.daily-line,
+.hp,
+.drill,
+.loot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.daily-line {
+  margin-top: 7px;
+}
+.daily-line progress,
+.hp progress {
+  flex: 1;
+  width: 0;
+  height: 5px;
+}
+.daily-line small {
+  font-size: 11px;
+}
+.drill {
+  width: 100%;
+  justify-content: center;
+  background: #513346;
+  border: 1px solid #ab665d;
+  color: #ffda83;
+  border-radius: 10px;
+  margin-top: 8px;
+  font-weight: bold;
+}
+.castle circle:nth-of-type(3n),
+.lamps {
+  animation: twinkle 3.4s ease-in-out infinite alternate;
+}
+.castle circle:nth-of-type(6n) {
+  animation-delay: -2s;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+    fill: #fff7b0;
+    stroke: #ffcf7d;
+  }
+}
+.game-head .crest {
+  width: 43px;
+}
+.hp {
+  color: #ffd37b;
+  margin-bottom: 7px;
+}
+.hp small {
+  color: inherit;
+  font-size: 11px;
+}
+.hp progress {
+  height: 8px;
+  margin: 0;
+  accent-color: #f64959;
+}
+.hp progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #c41c51, #ff8457);
+}
+.game .boss-hud {
+  background: radial-gradient(ellipse at top left, #74233c, #281a3a 80%);
+  border-color: #d09254;
+}
+.game .boss-hud:has(.stamp) {
+  border-color: #70ecc0;
+  box-shadow: 0 0 18px #41f7ac52;
+}
+.combo svg {
+  fill: currentColor;
+  fill-opacity: 0.2;
+}
+.combo.hot {
+  color: #ff975c;
+}
+.combo.blaze {
+  color: #ff6d85;
+  text-shadow: 0 0 9px #ff705d;
+}
+.combo.hot svg,
+.combo.blaze svg {
+  transform: scale(1.19);
+  fill-opacity: 0.7;
+  animation: flame var(--speed) ease-out;
+}
+.combo.blaze svg {
+  filter: drop-shadow(0 0 5px #ff6037);
+}
+@keyframes flame {
+  40% {
+    transform: scale(1.48) rotate(-10deg);
+  }
+}
+.counter {
+  position: relative;
+}
+.fly {
+  position: absolute;
+  left: 40%;
+  top: 30%;
+  width: 14px;
+  height: 14px;
+  background: #58a6ff;
+  border-radius: 50%;
+  border: 2px dashed white;
+  opacity: 0;
+  box-shadow: 0 0 10px #329cff;
+  animation: chip-flight var(--speed) ease-out;
+  pointer-events: none;
+}
+@keyframes chip-flight {
+  0% {
+    transform: translate(-70px, 130px) scale(1.5);
+    opacity: 0;
+  }
+  36% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(0, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+.counter.mult b {
+  animation: pop-mult var(--speed) ease-out;
+}
+@keyframes pop-mult {
+  35% {
+    transform: scale(1.22);
+    color: #ffeb88;
+  }
+}
+.battle .paper:not(.won, .lost) {
+  animation: deal var(--speed) ease-out;
+}
+@keyframes deal {
+  from {
+    transform: perspective(750px) rotateY(-30deg) translateY(8px);
+  }
+}
+.battle .paper:before,
+.finish:before {
+  background: repeating-linear-gradient(26deg, #b6813008 0 1px, transparent 1px 4px);
+}
+.game .paper.iridescent,
+.page details.iridescent {
+  border: 3px solid transparent;
+  background:
+    linear-gradient(var(--base, #fbf6e9), var(--base, #fbf6e9)) padding-box,
+    linear-gradient(125deg, #67e7ff, #f7a9f3, #ffe88c, #82ffd8, #af80ff) border-box;
+  box-shadow:
+    0 3px #947cce,
+    0 0 18px #da80ff60;
+}
+.page details.iridescent {
+  --base: #2b2048;
+}
+.spark {
+  color: #ffe391;
+  text-shadow: 0 0 10px #eb93ff;
+}
+.paper .spark {
+  color: #724094;
+}
+.paper.unlocked {
+  animation: prism var(--speed) ease-out;
+}
+@keyframes prism {
+  40% {
+    box-shadow:
+      0 0 25px #78e4ff,
+      0 0 54px #ed70ec;
+    transform: scale(1.014);
+  }
+}
+.game .finish {
+  gap: 14px;
+  padding-block: 32px;
+  animation: deal var(--speed) ease-out;
+}
+.finish > svg {
+  color: #944923;
+  fill: #ffce63;
+  filter: drop-shadow(0 3px #e2b764);
+  animation: stamp var(--speed) ease-out;
+}
+.finish h1 {
+  font-size: clamp(28px, 9vw, 44px);
+  color: #342344;
+}
+.finish h2 {
+  color: #a13a30;
+  font-size: 32px;
+}
+.loot {
+  width: 100%;
+  justify-content: space-around;
+  border-block: 1px solid #dbc49a;
+  padding: 12px 0;
+  color: #724027;
+}
+.offer {
+  position: relative;
+  animation: deal var(--speed) ease-out;
+  box-shadow:
+    0 3px #b88b55,
+    0 6px #19233c80,
+    inset 0 0 0 2px #fff6dd;
+}
+.offer[data-joker='high_streak'],
+.offer[data-joker='etymology'] {
+  outline: 2px solid #bc7acc;
+  box-shadow:
+    0 3px #9164a8,
+    0 0 13px #ed9cff60;
+}
+.offer[data-joker='scholar'],
+.offer[data-joker='phonetic'] {
+  outline: 2px solid #dc9939;
+}
+.offer svg {
+  filter: drop-shadow(0 4px #a8753530);
+}
+@media (max-width: 365px) {
+  .game-head .crest {
+    width: 32px;
+  }
+  .hp {
+    gap: 5px;
+  }
+  .loot {
+    gap: 3px;
+    font-size: 12px;
+  }
+}
