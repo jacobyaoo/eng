@@ -1,0 +1,233 @@
+import { useState, useEffect } from 'react';
+import { getTodayQueue } from '../core/engine';
+import { diffLogicalDays } from '../core/date';
+import { getDaysUntilExam, getDaysUntilSprint } from '../core/countdown';
+import { shouldRemindBackup } from '../db/backup';
+import { importRowsIntoDatabase } from '../db/database';
+import { Castle, Chip, Icon, levels } from '../components/Art';
+import { minutes, hasTag, type Library } from '../components/library';
+import type { TodayQueueResult } from '../types';
+
+const blinds = [
+  [
+    'spade',
+    'Small',
+    'MCQ',
+    'Match a word to its meaning. New words return for recall after preview.',
+  ],
+  [
+    'diamond',
+    'Big',
+    'Mixed',
+    'Practise listening, spelling and filling gaps as your mastery grows.',
+  ],
+  [
+    'skull',
+    'Boss',
+    'Weak words',
+    'Your weakest due cards take priority when you reach the review cap.',
+  ],
+] as const;
+interface Props {
+  library: Library;
+  tag: string;
+  setTag: (t: string) => void;
+  day: string;
+  refresh: () => Promise<void>;
+  start: (queue: TodayQueueResult) => void;
+  backup: () => void;
+  bank: () => void;
+}
+export default function HomePage({
+  library,
+  tag,
+  setTag,
+  day,
+  refresh,
+  start,
+  backup,
+  bank,
+}: Props) {
+  const { profile: p, words, tags, mastery } = library;
+  const [queue, setQueue] = useState<TodayQueueResult>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [focus, setFocus] = useState<number>();
+  useEffect(() => {
+    let active = true;
+    setError('');
+    setQueue(undefined);
+    getTodayQueue({ tags: tag ? [tag] : [] })
+      .then((q) => {
+        if (active) setQueue(q);
+      })
+      .catch(() => {
+        if (active) setError('Could not load today’s run.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [tag, library, day]);
+  const empty = words.length === 0;
+  const filtered = words.filter((w) => hasTag(w, tag));
+  const counts = levels.map((l) => filtered.filter((w) => mastery.get(w.id) === l).length);
+  const exam = getDaysUntilExam(p.examDate);
+  const sprint = getDaysUntilSprint(p.sprintStart);
+  const date = new Date(p.examDate + 'T12:00:00Z').toLocaleDateString('en-GB', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+  const due = shouldRemindBackup(p);
+  const age = p.lastBackupDay && queue ? diffLogicalDays(p.lastBackupDay, queue.logicalDay) : 0;
+  async function enter() {
+    setBusy(true);
+    setError('');
+    try {
+      if (empty) {
+        const res = await fetch('/seed-words.json');
+        if (!res.ok) throw Error();
+        await importRowsIntoDatabase(await res.json());
+        await refresh();
+      } else {
+        const next = await getTodayQueue({ tags: tag ? [tag] : [] });
+        if (next.batchQueue.length) start(next);
+        else bank();
+      }
+    } catch {
+      setError(
+        empty
+          ? 'Could not load the starter deck. Please retry.'
+          : 'Could not open the run. Please retry.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="home">
+      <header className="flex items-center gap-2">
+        <h1 className="logo mr-auto">
+          WORD
+          <br />
+          <span>DUNGEON</span>
+        </h1>
+        <div className="badge gold" aria-label={p.streak + ' day streak'}>
+          <Icon name="flame" />
+          {p.streak}
+        </div>
+        <div className="badge flex-col">
+          <div className="flex w-full justify-between gap-3">
+            Lv {p.level}
+            <span className="gold">{p.xp % 100} / 100 XP</span>
+          </div>
+          <progress value={p.xp % 100} max="100" aria-label="Level progress" />
+        </div>
+      </header>
+      <section className="banner">
+        <Castle />
+        <div className="relative">
+          <small>HKDSE {p.examDate.slice(0, 4)} / ENGLISH</small>
+          <h2>{exam > 0 ? exam + ' DAYS' : exam === 0 ? 'TODAY' : 'EXAM ENDED'}</h2>
+          <b>Paper 1 &amp; 2　·　{date}</b>
+          <p>
+            {sprint > 0
+              ? 'Sprint in ' + sprint + ' days'
+              : exam >= 0
+                ? 'Sprint period'
+                : 'Sprint ended'}
+          </p>
+        </div>
+      </section>
+      {empty ? (
+        <div className="intro flex items-center justify-between">
+          <span className="flex gap-2 items-center">
+            <Icon name="Word Bank" /> Starter deck
+          </span>
+          <span>20 HKDSE words</span>
+        </div>
+      ) : (
+        <div className="tags" role="group" aria-label="Word tags">
+          {['', ...tags].map((t) => (
+            <button key={t} aria-pressed={t === tag} onClick={() => setTag(t)}>
+              {t || 'All'}
+            </button>
+          ))}
+        </div>
+      )}
+      <section className="panel run-panel">
+        <div className="row">
+          <h2>TODAY’S RUN</h2>
+          <b className="gold flex items-center gap-1">
+            <Icon name="clock" size={17} />
+            {queue ? '~' + minutes(queue) + ' min' : '…'}
+          </b>
+        </div>
+        <p>
+          {queue?.dueQueue.length ?? '–'} reviews　·　{queue?.newQueue.length ?? '–'} new words
+        </p>
+        <div className="blinds">
+          {blinds.map(([symbol, label, mode], i) => (
+            <button
+              key={symbol}
+              aria-expanded={i === focus}
+              onClick={() => setFocus(focus === i ? undefined : i)}
+            >
+              <Chip symbol={symbol} />
+              <b>{label}</b>
+              <small>{mode}</small>
+            </button>
+          ))}
+        </div>
+        {focus !== undefined && <p className="mt-3">{blinds[focus][3]}</p>}
+      </section>
+      <section className="panel">
+        <div className="row">
+          <h2>MASTERY</h2>
+          <small>{filtered.length} WORDS</small>
+        </div>
+        <div className="meter">
+          {counts.map((n, i) =>
+            n > 0 ? <span key={i} style={{ flex: n, background: 'var(--tier' + i + ')' }} /> : null,
+          )}
+        </div>
+        <div className="row tiers">
+          {levels.map((l, i) => (
+            <div key={l}>
+              <span style={{ color: 'var(--tier' + i + ')' }}>
+                <Icon name={l} size={16} />
+              </span>
+              {l}
+              <b>{counts[i]}</b>
+            </div>
+          ))}
+        </div>
+      </section>
+      <div className="home-actions">
+        {!empty && (
+          <button className={'backup-link ' + (due ? 'gold' : '')} onClick={backup}>
+            <Icon name="backup" />
+            {!p.lastBackupDay
+              ? 'No backup yet'
+              : age === 0
+                ? 'Backed up today'
+                : 'Last backup ' + age + 'd ago'}
+            　·　{due ? 'Back up now' : 'Back up'}
+          </button>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy || (!queue && !error)} onClick={enter}>
+          {busy
+            ? 'LOADING…'
+            : empty
+              ? 'ADD STARTER DECK'
+              : queue?.batchQueue.length
+                ? 'START DAILY RUN'
+                : 'NO CARDS DUE · WORD BANK'}
+          <Icon name="arrow" />
+        </button>
+        {empty && <p className="text-center mt-3">Or choose Import to use your own words.</p>}
+      </div>
+    </div>
+  );
+}

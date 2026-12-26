@@ -1,0 +1,216 @@
+[
+  {
+    "headword": "alleviate",
+    "pos": "v.",
+    "zh": "減輕；緩和",
+    "ipa": "/əˈliːvieɪt/",
+    "example": "More frequent buses could alleviate traffic congestion.",
+    "clozeSentence": "More frequent buses could _____ traffic congestion.",
+    "clozeAnswer": "alleviate",
+    "tags": ["Writing-HighFreq", "Unit 1"]
+  },
+  {
+    "headword": "implement",
+    "pos": "v.",
+    "zh": "實施；執行",
+    "ipa": "/ˈɪmplɪment/",
+    "example": "The school implemented a new policy last term.",
+    "clozeSentence": "The school _____ a new policy last term.",
+    "clozeAnswer": "implemented",
+    "tags": ["Writing-HighFreq", "Unit 1"]
+  },
+  {
+    "headword": "stationary",
+    "pos": "adj.",
+    "zh": "靜止的；不動的",
+    "ipa": "/ˈsteɪʃənəri/",
+    "example": "Please remain seated until the bus is stationary.",
+    "clozeSentence": "Please remain seated until the bus is _____.",
+    "clozeAnswer": "stationary",
+    "tags": ["Speaking", "Unit 1"]
+  },
+  {
+    "headword": "stationery",
+    "pos": "n.",
+    "zh": "文具",
+    "ipa": "/ˈsteɪʃənəri/",
+    "example": "We donated pens and other stationery to the school.",
+    "clozeSentence": "We donated pens and other _____ to the school.",
+    "clozeAnswer": "stationery",
+    "tags": ["Speaking", "Unit 1"]
+  },
+  {
+    "headword": "address",
+    "pos": "v.",
+    "zh": "處理；應對",
+    "ipa": "/əˈdres/",
+    "example": "How should we address the housing shortage?",
+    "clozeSentence": "How should we _____ the housing shortage?",
+    "clozeAnswer": "address",
+    "tags": ["Writing-HighFreq", "Unit 1"]
+  },
+  {
+    "headword": "address",
+    "pos": "n.",
+    "zh": "地址",
+    "ipa": "/əˈdres/",
+    "example": "Please write your home address on the form.",
+    "clozeSentence": "Please write your home _____ on the form.",
+    "clozeAnswer": "address",
+    "tags": ["Speaking", "Unit 2"]
+  },
+  {
+    "headword": "alleviate the burden",
+    "pos": "phr.",
+    "zh": "減輕負擔",
+    "ipa": "/əˈliːvieɪt ðə ˈbɜːdən/",
+    "example": "Childcare subsidies can alleviate the burden on working parents.",
+    "clozeSentence": "Childcare subsidies can _____ on working parents.",
+    "clozeAnswer": "alleviate the burden",
+    "tags": ["Writing-HighFreq", "Unit 2"]
+  },
+  {
+    "headword": "pose a threat to",
+    "pos": "phr.",
+    "zh": "對⋯構成威脅",
+    "ipa": "/pəʊz ə θret tə/",
+    "example": "Plastic bags pose a threat to marine life.",
+    "clozeSentence": "Plastic bags _____ marine life.",
+    "clozeAnswer": "pose a threat to",
+    "tags": ["Writing-HighFreq", "Unit 2"]
+  },
+  {
+    "headword": "prioritise",
+    "pos": "v.",
+    "zh": "優先考慮",
+    "ipa": "/praɪˈɒrətaɪz/",
+    "example": "We should prioritise road safety near schools.",
+    "clozeSentence": "We should _____ road safety near schools.",
+    "clozeAnswer": "prioritise",
+    "tags": ["Speaking", "Unit 2"],
+    "variants": ["prioritize"],
+    "clozeVariants": ["prioritize"]
+  },
+  {
+    "headword": "behaviour",
+    "pos": "n.",
+    "zh": "行為",
+    "ipa": "/bɪˈheɪvjə/",
+    "example": "Social media can influence consumer behaviour.",
+    "clozeSentence": "Social media can influence consumer _____.",
+    "clozeAnswer": "behaviour",
+    "tags": ["Writing-HighFreq", "Unit 2"],
+    "variants": ["behavior"],
+    "clozeVariants": ["behavior"]
+  },
+  {
+    "headword": "sustainable",
+    "pos": "adj.",
+    "zh": "可持續的",
+    "ipa": "/səˈsteɪnəbəl/",
+    "example": "Cycling is a sustainable form of transport.",
+    "clozeSentence": "Cycling is a _____ form of transport.",
+    "clozeAnswer": "sustainable",
+    "tags": ["Writing-HighFreq", "Unit 2"]
+  },
+  {
+    "headword": "accessibility",
+    "pos": "n.",
+    "zh": "無障礙程度；可達性",
+    "ipa": "/əkˌsesəˈbɪləti/",
+    "example": "Installing lifts will improve accessibility for wheelchair users.",
+    "clozeSentence": "Installing lifts will improve _____ for wheelchair users.",
+    "clozeAnswer": "accessibility",
+    "tags": ["Writing-HighFreq", "Unit 3"]
+  },
+  {
+    "headword": "encourage",
+    "pos": "v.",
+    "zh": "鼓勵",
+    "ipa": "/ɪnˈkʌrɪdʒ/",
+    "example": "How can we encourage more students to volunteer?",
+    "clozeSentence": "How can we _____ more students to volunteer?",
+    "clozeAnswer": "encourage",
+    "tags": ["Speaking", "Unit 3"]
+  },
+  {
+    "headword": "take into account",
+    "pos": "phr.",
+    "zh": "考慮到",
+    "ipa": "/teɪk ˈɪntu əˈkaʊnt/",
+    "example": "What factors should we take into account when choosing a venue?",
+    "clozeSentence": "What factors should we _____ when choosing a venue?",
+    "clozeAnswer": "take into account",
+    "tags": ["Speaking", "Unit 3"]
+  },
+  {
+    "headword": "drawback",
+    "pos": "n.",
+    "zh": "缺點；弊端",
+    "ipa": "/ˈdrɔːbæk/",
+    "example": "The main drawback is the high cost of repairs.",
+    "clozeSentence": "The main _____ is the high cost of repairs.",
+    "clozeAnswer": "drawback",
+    "tags": ["Speaking", "Unit 3"]
+  },
+  {
+    "headword": "raise awareness",
+    "pos": "phr.",
+    "zh": "提高意識",
+    "ipa": "/reɪz əˈweənəs/",
+    "example": "Our campaign aims to raise awareness of food waste.",
+    "clozeSentence": "Our campaign aims to _____ of food waste.",
+    "clozeAnswer": "raise awareness",
+    "tags": ["Speaking", "Unit 3"]
+  },
+  {
+    "headword": "inequality",
+    "pos": "n.",
+    "zh": "不平等",
+    "ipa": "/ˌɪnɪˈkwɒləti/",
+    "example": "Access to education can reduce social inequality.",
+    "clozeSentence": "Access to education can reduce social _____.",
+    "clozeAnswer": "inequality",
+    "tags": ["Writing-HighFreq", "Unit 4"]
+  },
+  {
+    "headword": "affordable",
+    "pos": "adj.",
+    "zh": "負擔得起的",
+    "ipa": "/əˈfɔːdəbəl/",
+    "example": "Young families need more affordable housing.",
+    "clozeSentence": "Young families need more _____ housing.",
+    "clozeAnswer": "affordable",
+    "tags": ["Writing-HighFreq", "Unit 4"]
+  },
+  {
+    "headword": "feasible",
+    "pos": "adj.",
+    "zh": "可行的",
+    "ipa": "/ˈfiːzəbəl/",
+    "example": "Is it feasible to hold the event outdoors?",
+    "clozeSentence": "Is it _____ to hold the event outdoors?",
+    "clozeAnswer": "feasible",
+    "tags": ["Speaking", "Unit 4"]
+  },
+  {
+    "headword": "contribute to",
+    "pos": "phr.",
+    "zh": "促成；導致",
+    "ipa": "/kənˈtrɪbjuːt tə/",
+    "example": "Long working hours may contribute to poor mental health.",
+    "clozeSentence": "Long working hours may _____ poor mental health.",
+    "clozeAnswer": "contribute to",
+    "tags": ["Writing-HighFreq", "Unit 4"]
+  },
+  {
+    "headword": "beneficial",
+    "pos": "adj.",
+    "zh": "有益的",
+    "ipa": "/ˌbenɪˈfɪʃəl/",
+    "example": "Regular exercise is beneficial to our well-being.",
+    "clozeSentence": "Regular exercise is _____ to our well-being.",
+    "clozeAnswer": "beneficial",
+    "tags": ["Speaking", "Unit 4"]
+  }
+]
