@@ -11,6 +11,7 @@ import { db, ensureProfile, type WordDungeonDB } from '../db/database';
 import { getLogicalDay, isRunStateStale } from './date';
 import { calcLevelFromXp, calcXp, getMasteryLevel } from './mastery';
 import { applyFsrsReview, createInitialCard, markCardAsKnown, restoreKnownCard } from './scheduler';
+import { isValidDuration, recordDuration } from './studyTime';
 import { buildDailyQueue, rollShinyUpgrade } from './game/milestones';
 import { STREAK_MIN_VALID_REVIEWS, updateStreak } from './streak';
 
@@ -97,9 +98,18 @@ export function createLearningEngine(
           now,
         });
 
+        const durationMs = isValidDuration(outcome.durationMs)
+          ? Math.round(outcome.durationMs)
+          : undefined;
+        const timings = recordDuration(profile.timings, outcome.mode, durationMs);
+
         // A replay, a preview or a second tab answering the same card must
         // never mint XP, grant a freeze card or roll another Shiny upgrade.
         if (!scheduleResult.fsrsRecorded) {
+          if (outcome.mode === 'preview' && !outcome.isPostQueuePractice && durationMs) {
+            await database.profile.update(profile.id, { timings });
+            profile.timings = timings;
+          }
           return {
             wordId: outcome.wordId,
             logicalDay,
@@ -123,7 +133,6 @@ export function createLearningEngine(
           rng,
         });
         await database.cards.put(card);
-        if (scheduleResult.review) await database.reviews.put(scheduleResult.review);
 
         const xpEarned = calcXp({
           correct: outcome.correct,
@@ -132,6 +141,17 @@ export function createLearningEngine(
           isPostQueuePractice: outcome.isPostQueuePractice,
           intervalDays: Math.max(intervalBeforeDays, existingCard.fsrs.stability),
         });
+
+        const masteryAfter = getMasteryLevel(card);
+        const review = scheduleResult.review && {
+          ...scheduleResult.review,
+          durationMs,
+          xpEarned,
+          masteryBefore,
+          masteryAfter,
+          becameShiny,
+        };
+        if (review) await database.reviews.put(review);
 
         const nextXp = profile.xp + xpEarned;
         const nextLevel = calcLevelFromXp(nextXp);
@@ -154,6 +174,7 @@ export function createLearningEngine(
         const streakResult = updateStreak(
           {
             ...profile,
+            timings,
             xp: nextXp,
             level: nextLevel,
           },
@@ -173,10 +194,10 @@ export function createLearningEngine(
           rating: scheduleResult.rating,
           xpEarned,
           masteryBefore,
-          masteryAfter: getMasteryLevel(card),
+          masteryAfter,
           card,
           becameShiny,
-          review: scheduleResult.review,
+          review,
           streakUpdated: streakResult.streakUpdated,
           profile: streakResult.profile,
         };

@@ -16,7 +16,8 @@ import { diffLogicalDays } from '../core/date';
 import { shouldRemindBackup } from '../db/backup';
 import { importRowsIntoDatabase } from '../db/database';
 import { Sprite, Chip, Icon, levels } from '../components/Art';
-import { minutes, hasTag, type Library } from '../components/library';
+import { TimeEstimate } from '../components/TimeEstimate';
+import { hasTag, type Library } from '../components/library';
 import type { TodayQueueResult } from '../types';
 
 const blinds = [
@@ -101,7 +102,10 @@ export default function HomePage({
   const plans = resume ? paused.blinds : queue && planBlinds(queue);
   const remaining = resume ? getRemainingRunQueue(paused) : queue?.batchQueue;
   const reviewsLeft = remaining?.filter((item) => item.kind === 'due').length;
-  const newLeft = remaining && remaining.length - (reviewsLeft ?? 0);
+  const newLeft = remaining?.filter(
+    (item) => item.kind === 'new_preview' || item.kind === 'new_delayed',
+  ).length;
+  const retryCount = remaining?.filter((item) => item.kind === 'practice').length;
   const quick = plans?.length === 1 ? plans[0] : undefined;
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
@@ -254,18 +258,23 @@ export default function HomePage({
           )}
           {empty ? (
             <small>3 BLINDS</small>
+          ) : remaining && remaining.length > 0 ? (
+            <TimeEstimate items={remaining} timings={p.timings} />
           ) : (
-            <b className="gold flex items-center gap-1">
-              <Icon name="clock" size={17} />
-              {remaining ? '~' + minutes(remaining) + ' min' : '…'}
-            </b>
+            <small>{!queue ? '…' : resume ? 'RESULT' : 'REST'}</small>
           )}
         </div>
         {!empty && (
           <p>
             {reviewsLeft ?? '–'} {reviewsLeft === 1 ? 'review' : 'reviews'}　·　{newLeft ?? '–'} new{' '}
             {newLeft === 1 ? 'word' : 'words'}
+            {retryCount ? ` · ${retryCount} to retry` : ''}
             {resume ? ' left' : ''}
+          </p>
+        )}
+        {!resume && queue?.reviewCapReached && (
+          <p className="gold">
+            Daily review limit reached. {queue.totalDueAvailable} more due in this deck.
           </p>
         )}
         {!empty && queue?.isSprint && (
@@ -290,7 +299,9 @@ export default function HomePage({
             </div>
           </div>
         ) : !empty && queue && !plans?.length ? (
-          <p className="gold">No cards due in this deck.</p>
+          <p className="gold">
+            {queue.reviewCapReached ? 'Reviews resume at 04:00 HKT.' : 'No cards due in this deck.'}
+          </p>
         ) : (
           <div className="blinds">
             {blinds.map(([symbol, label, mode], i) => (
@@ -374,7 +385,9 @@ export default function HomePage({
                 ? 'RESUME ' + (paused.phase === 'shop' ? 'SHOP' : 'RUN')
                 : queue?.batchQueue.length
                   ? 'START DAILY RUN'
-                  : 'NO CARDS DUE · WORD BANK'}
+                  : queue?.reviewCapReached
+                    ? 'OPEN WORD BANK'
+                    : 'NO CARDS DUE · WORD BANK'}
           <Icon name="arrow" />
         </button>
       </div>

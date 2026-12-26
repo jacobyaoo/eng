@@ -217,6 +217,16 @@ export default function SettingsPage({
               onChange={(e) => change({ audioFallbackMode: e.target.checked })}
             />
           </label>
+          {typeof navigator.vibrate === 'function' && (
+            <label className="row">
+              Vibrate once on a miss
+              <input
+                type="checkbox"
+                checked={prefs.vibrateOnMiss !== false}
+                onChange={(e) => change({ vibrateOnMiss: e.target.checked })}
+              />
+            </label>
+          )}
           <label className="row">
             Mute effects this session
             <input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} />

@@ -154,3 +154,53 @@ describe('One learning reward per card per logical day', () => {
     expect(await db.reviews.count()).toBe(1);
   });
 });
+
+describe('Daily study boundaries', () => {
+  it('shares a review cap across tags and runs, then resets it the next logical day', async () => {
+    const cards = await seed(8);
+    await db.cards.bulkPut(cards);
+    await db.profile.update('default', { dailyReviewCap: 2 });
+    const engine = createLearningEngine(db);
+    const submit = (wordId: string) =>
+      engine.recordAnswer({ wordId, mode: 'mcq', now: eve, correct: true });
+    await submit(cards[0].wordId);
+    const core = await engine.getTodayQueue({ tags: ['Core'], now: eve });
+    expect(core.totalDueAvailable).toBe(4);
+    expect(core.cappedDueCount).toBe(1);
+    await submit(core.dueQueue[0].wordId);
+    const sameDay = await engine.getTodayQueue({ now: eve });
+    expect(sameDay.reviewCapReached).toBe(true);
+    expect(sameDay.batchQueue).toEqual([]);
+    expect(sameDay.totalDueAvailable).toBe(6);
+    expect((await ensureProfile(db)).streak).toBe(1);
+    const nextDay = await engine.getTodayQueue({ now: new Date(+eve + 86400000) });
+    expect(nextDay.reviewCapReached).toBe(false);
+    expect(nextDay.cappedDueCount).toBe(2);
+  });
+
+  it('saves separate question times on preview and the first recorded answer only', async () => {
+    const [card] = await seed(1);
+    const engine = createLearningEngine(db);
+    const base = { wordId: card.wordId, now: eve, correct: true };
+    await engine.recordAnswer({ ...base, mode: 'preview', durationMs: 4500 });
+    expect(await db.reviews.count()).toBe(0);
+    const result = await engine.recordAnswer({
+      ...base,
+      mode: 'mcq',
+      isDelayedNew: true,
+      durationMs: 3000,
+    });
+    await engine.recordAnswer({ ...base, mode: 'mcq', durationMs: 6000 });
+    await engine.recordAnswer({
+      ...base,
+      mode: 'dictation',
+      durationMs: 6000,
+      isPostQueuePractice: true,
+    });
+    expect((await ensureProfile(db)).timings).toEqual({ preview: [4500], mcq: [3000] });
+    expect(result.review?.durationMs).toBe(3000);
+    expect(result.review?.xpEarned).toBe(5);
+    expect(result.review?.masteryBefore).toBe('Egg');
+    expect(result.review?.masteryAfter).toBe(result.masteryAfter);
+  });
+});

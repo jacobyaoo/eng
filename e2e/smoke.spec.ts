@@ -258,3 +258,39 @@ test('Cloze reveals the answer, then the shop confirms a purchase and advances',
   await expect(page.locator('.game-head')).toContainText('BIG BLIND');
   await expect(page.locator('.slots .mini')).toHaveCount(1);
 });
+
+test('Study time survives reload and a wrong answer sends only one vibration', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'vibrate', {
+      value: (duration: number) => {
+        const root = document.documentElement;
+        root.dataset.pulses = (root.dataset.pulses ?? '') + String(duration);
+        return true;
+      },
+    });
+  });
+  await home(page);
+  await starter(page);
+  const estimate = page.getByRole('button', { name: /Estimated time/ });
+  await estimate.click();
+  await expect(page.getByRole('dialog')).toContainText('Multiple choice');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByText('START DAILY RUN').click();
+  await page.locator('.paper-top').waitFor();
+  // Use a virtual two-second reading interval without sleeping.
+  await page.evaluate(() => {
+    const original = performance.now.bind(performance);
+    performance.now = () => original() + 2000;
+  });
+  await page.getByText('GOT IT · RECALL LATER').click();
+  await expect(page.locator('.face h1')).not.toHaveText('alleviate');
+  await page.reload();
+  await estimate.click();
+  await expect(page.getByRole('dialog').getByText('Default')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByText('RESUME RUN').click();
+  for (let i = 0; i < 4; i++) await page.getByText('GOT IT · RECALL LATER').click();
+  await page.locator('.choices button').filter({ hasNotText: /減輕/ }).first().click();
+  await expect(page.locator('.wrong')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-pulses', '30');
+});

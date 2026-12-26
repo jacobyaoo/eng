@@ -55,6 +55,12 @@ export interface Review {
   mode: ReviewMode;
   rating: AllowedFsrsRating;
   ts: number;
+  /** Optional on reviews made before the study history update. */
+  durationMs?: number;
+  xpEarned?: number;
+  masteryBefore?: MasteryLevel;
+  masteryAfter?: MasteryLevel;
+  becameShiny?: boolean;
 }
 
 export type CloudBackupProvider = 'none' | 'gist' | 'kv';
@@ -66,7 +72,10 @@ export interface CloudBackupConfig {
 
 export type AnimationSpeed = 'normal' | 'fast' | 'instant';
 
+export type AnswerTimings = Partial<Record<QuestionMode, number[]>>;
+
 export interface ProfileSettings {
+  vibrateOnMiss?: boolean;
   requestRetention: number;
   animationSpeed: AnimationSpeed;
   customKeyboardFallback: boolean;
@@ -91,6 +100,7 @@ export interface Profile {
   examDate: string;
   dailyReviewCap: number;
   unlockedJokers: string[];
+  timings?: AnswerTimings;
   settings: ProfileSettings;
 }
 
@@ -248,6 +258,7 @@ export interface TodayQueueResult {
   batchQueue: QueueItem[];
   delayedNewQueue: DelayedNewQueueItem[];
   totalDueAvailable: number;
+  reviewCapReached?: boolean;
   cappedDueCount: number;
   newPerDay: number;
   unlearnedCount: number;
@@ -256,6 +267,7 @@ export interface TodayQueueResult {
 }
 
 export interface AnswerOutcome {
+  durationMs?: number;
   wordId: string;
   mode: QuestionMode;
   correct: boolean;

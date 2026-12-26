@@ -57,7 +57,8 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
       return { next };
     }
     const card = await db.cards.get(item.wordId);
-    const result = item.mode === 'preview' ? undefined : await recordAnswer(outcome);
+    const recorded = await recordAnswer(outcome);
+    const result = item.mode === 'preview' ? undefined : recorded;
     const final = runState.handsRemaining === 0 && result;
     const hand = applyHandToRunState({
       runState,

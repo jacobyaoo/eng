@@ -13,7 +13,8 @@ import {
 import { generateQuestion, gradeQuestionAnswer } from '../core/questions';
 import { pronounce, stopAudio, unlockSound } from '../audio';
 import { Icon, Sprite } from '../components/Art';
-import { type Library, noteTime, saveStudySettings } from '../components/library';
+import { useAnswerTimer, vibrateOnMiss } from '../components/useAnswerTimer';
+import { type Library, saveStudySettings } from '../components/library';
 import type { AnimationSpeed, QueueItem, RunState, Word } from '../types';
 import { playHand, transition, type Feedback } from '../components/runSession';
 import { ScoreHud, useScore } from '../components/ScoreHud';
@@ -214,7 +215,7 @@ function Turn({
   useEffect(() => {
     if (custom && input.current) input.current.scrollLeft = input.current.scrollWidth;
   }, [answer, custom]);
-  const started = useRef(performance.now());
+  const elapsedMs = useAnswerTimer();
   const locked = useRef(false);
 
   const silent = settings.audioFallbackMode;
@@ -267,6 +268,7 @@ function Turn({
         run,
         {
           wordId: word.id,
+          durationMs: elapsedMs(),
           mode,
           correct,
           usedHint: hint,
@@ -275,7 +277,7 @@ function Turn({
         },
         known,
       );
-      noteTime(mode, started.current);
+      if (outcome && !outcome.correct && settings.vibrateOnMiss !== false) vibrateOnMiss();
       if (known && card) cards.set(word.id, { ...card, knownSkipped: true });
       if (outcome) {
         cards.set(word.id, outcome.result.card);
