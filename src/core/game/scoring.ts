@@ -1,4 +1,5 @@
 import type {
+  BossTwist,
   Card,
   CardEnhancement,
   JokerId,
@@ -25,6 +26,7 @@ export const FOIL_BONUS_CHIPS = 50;
 export const POLYCHROME_MULT_FACTOR = 1.5;
 export const MAX_INTERVAL_BONUS_CHIPS = 30;
 export const MAX_COMBO_BASE_MULT_BONUS = 5;
+export const BOSS_NO_HINTS_MULT_BONUS = 2;
 
 /**
  * Resolves the Crown card enhancement ('foil' | 'polychrome' | 'none').
@@ -63,6 +65,10 @@ export interface EvaluateScoreInput {
   jokers: ReadonlyArray<string>;
   /** Whether Safety Net has already been consumed in the current blind. */
   safetyNetUsedInBlind?: boolean;
+  /** Optional fair Boss Blind twist (e.g. 'no_hints_bonus' grants +2 Mult when no hint was used). */
+  bossTwist?: BossTwist;
+  /** Whether a hint was used on this question (relevant for 'no_hints_bonus' Boss Twist). */
+  usedHint?: boolean;
 }
 
 /**
@@ -83,6 +89,8 @@ export function evaluateHandScore(input: EvaluateScoreInput): ScoreBreakdown {
     card,
     jokers,
     safetyNetUsedInBlind = false,
+    bossTwist = 'none',
+    usedHint = false,
   } = input;
 
   const enhancement: CardEnhancement = input.enhancement ?? resolveCardEnhancement(card);
@@ -194,6 +202,19 @@ export function evaluateHandScore(input: EvaluateScoreInput): ScoreBreakdown {
       label: `${combo}x Combo`,
       kind: 'combo',
       multDelta: comboMultBonus,
+      runningChips,
+      runningMult,
+    });
+  }
+
+  // 4b. Fair Boss Twist bonus (non-punitive: e.g. No Hints Bonus grants +2 Mult)
+  if (bossTwist === 'no_hints_bonus' && !usedHint) {
+    runningMult = Number((runningMult + BOSS_NO_HINTS_MULT_BONUS).toFixed(2));
+    steps.push({
+      source: 'boss_twist:no_hints_bonus',
+      label: 'Boss Twist: No Hints Bonus',
+      kind: 'enhancement',
+      multDelta: BOSS_NO_HINTS_MULT_BONUS,
       runningChips,
       runningMult,
     });

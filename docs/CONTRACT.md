@@ -265,3 +265,40 @@ All game modules are pure TypeScript (zero DOM dependency) and re-exported from 
     - Checks `runState.logicalDay === getLogicalDay(now)`.
     - Same logical day -> `{ resumed: true, settledPreviousRun: null, runState }`.
     - Crossed `04:00 HKT` -> auto-settles old run into `settledPreviousRun` and persists today's fresh run (`resumed: false`).
+
+---
+
+## 6. PWA Offline Layer, Cloud Sync & Exam Milestones (M4–M5)
+
+### 6.1 PWA & iPhone Home Screen (`vite.config.ts`, `index.html`, `public/pwa-icon.svg`)
+
+- Configured via `vite-plugin-pwa` (`registerType: 'autoUpdate'`, Workbox precaching of JS/CSS/HTML/SVG/PNG/WOFF2/JSON including `public/seed-words.json`, SPA `navigateFallback: '/index.html'`).
+- `index.html` includes `viewport-fit=cover`, `theme-color="#131126"`, `apple-mobile-web-app-capable="yes"`, `apple-mobile-web-app-status-bar-style="black-translucent"`, and `apple-touch-icon`.
+
+### 6.2 Cloud Backup Adapters (`src/db/cloudSync.ts`)
+
+Concrete implementations of `CloudBackupAdapter` that plug directly into `syncBackupToCloud(adapter, db)` (`src/db/backup.ts`):
+
+- `createGitHubGistAdapter({ token, gistId?, filename?, description?, fetchImpl? })` — creates a private Gist (`POST`) on first sync and updates in place (`PATCH`) thereafter; exposes `getGistId()`.
+- `createCloudflareKvAdapter({ endpointUrl, bearerToken?, key?, fetchImpl? })` — `PUT`/`GET` JSON backup against a private Cloudflare Worker KV endpoint.
+- `restoreBackupFromCloud(adapter, database?): Promise<{ restored, wordsCount, cardsCount, reviewsCount }>` — downloads JSON from the adapter and atomically restores all Dexie tables via `importBackupJson`.
+
+### 6.3 HKDSE 2027 Exam Milestones & Ultimate Boss (`src/core/game/milestones.ts`)
+
+- `getExamMilestoneState(profile, now?): ExamMilestoneState`
+  - Resolves phase from editable `Profile` dates using `04:00 HKT` logical day:
+    - `'regular'` (before `paper4Start`)
+    - `'paper4_speaking'` (`paper4Start` .. `paper4End`, recommends `tags: ['Speaking']`)
+    - `'pre_sprint'` (`paper4End + 1` .. `sprintStart - 1`)
+    - `'sprint'` (`sprintStart` .. `examDate - 2`, `newPerDay = 0`, weakness-first)
+    - `'ultimate_boss'` (`examDate - 1`, default `2027-04-08`)
+    - `'exam_day'` (`examDate`, default `2027-04-09`)
+    - `'post_exam'` (after `examDate`)
+- `buildPaper4SpeakingSprint({ words, cards, profile, speakingTag?, now? }): Paper4SpeakingSummary`
+  - Filters today's queue by `'Speaking'` tag and returns `totalSpeakingWords`, `masteredCount`, `readinessPercent`, and `queue`.
+- `buildSprintWeakestQueue({ words, cards, limit?, now? }): QueueItem[]`
+  - Weakness-first queue of learned non-skipped words (lowest `stability`, highest `lapses`) for Sprint Mode drills.
+- `buildUltimateBossBlind({ words, cards, maxWords?, bossTwist?, now? }): BlindPlan` & `createUltimateBossRunState(...)`
+  - Builds the `Ultimate Boss Blind` (`isUltimateBoss: true`, default `bossTwist: 'no_hints_bonus'` which grants a non-punitive `+2 Mult` bonus on answers without hints).
+- `rollShinyUpgrade({ card, correct, intervalDays, rng? }): { card, becameShiny }`
+  - 5% cosmetic Shiny roll on correct reviews with `intervalDays >= 21`.
