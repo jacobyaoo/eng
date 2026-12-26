@@ -1,6 +1,7 @@
 import { OfflineNotice } from '../components/Offline';
 import { BossBanner } from '../components/Exam';
 import {
+  getExamMilestoneState,
   splitQueueIntoBlinds,
   loadRunState,
   resumeOrRefreshRun,
@@ -10,7 +11,6 @@ import type { RunState } from '../types';
 import { useState, useEffect } from 'react';
 import { getTodayQueue } from '../core/engine';
 import { diffLogicalDays } from '../core/date';
-import { getDaysUntilExam, getDaysUntilSprint } from '../core/countdown';
 import { shouldRemindBackup } from '../db/backup';
 import { importRowsIntoDatabase } from '../db/database';
 import { Castle, Chip, Icon, levels } from '../components/Art';
@@ -98,8 +98,11 @@ export default function HomePage({
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
   const counts = levels.map((l) => filtered.filter((w) => mastery.get(w.id) === l).length);
-  const exam = getDaysUntilExam(p.examDate);
-  const sprint = getDaysUntilSprint(p.sprintStart);
+  const {
+    daysUntilExam: exam,
+    daysUntilSprint: sprint,
+    isPaper4Period: speaking,
+  } = getExamMilestoneState(p);
   const date = new Date(p.examDate + 'T12:00:00Z').toLocaleDateString('en-GB', {
     month: 'short',
     day: 'numeric',
@@ -107,7 +110,6 @@ export default function HomePage({
   });
   const due = shouldRemindBackup(p);
   const age = p.lastBackupDay && queue ? diffLogicalDays(p.lastBackupDay, queue.logicalDay) : 0;
-  const speaking = day >= p.paper4Start && day <= p.paper4End;
   const oralTag = tags.find((t) => t.toLowerCase() === 'speaking');
   async function enter(deck = tag) {
     setBusy(true);

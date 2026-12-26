@@ -63,6 +63,7 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
       runState,
       item: { ...item, mode: outcome.mode },
       correct: outcome.correct,
+      usedHint: outcome.usedHint,
       card,
       intervalDays: card?.fsrs.scheduled_days ?? 0,
       unlockedModes: final ? deriveUnlockedReviewModes(await db.cards.toArray()) : undefined,

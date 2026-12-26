@@ -155,6 +155,32 @@ export interface ScoreBreakdown {
   safetyNetTriggered: boolean;
 }
 
+export type BossTwist = 'none' | 'no_hints_bonus' | 'spelling_focus';
+
+export type ExamMilestonePhase =
+  | 'regular'
+  | 'paper4_speaking'
+  | 'pre_sprint'
+  | 'sprint'
+  | 'ultimate_boss'
+  | 'exam_day'
+  | 'post_exam';
+
+export interface ExamMilestoneState {
+  logicalDay: string;
+  phase: ExamMilestonePhase;
+  daysUntilPaper4: number;
+  daysUntilSprint: number;
+  daysUntilUltimateBoss: number;
+  daysUntilExam: number;
+  ultimateBossDate: string;
+  isPaper4Period: boolean;
+  isSprintPeriod: boolean;
+  isUltimateBossDay: boolean;
+  recommendedTags: string[];
+  label: string;
+}
+
 export interface BlindPlan {
   blindIndex: number;
   blindType: BlindType;
@@ -163,6 +189,8 @@ export interface BlindPlan {
   targetScore: number;
   baseRewardGold: number;
   softClearGold: number;
+  isUltimateBoss?: boolean;
+  bossTwist?: BossTwist;
 }
 
 export type RunPhase = 'playing' | 'overtime' | 'unmet' | 'shop' | 'completed';
@@ -200,6 +228,9 @@ export interface RunState {
   shop?: ShopState | null;
   totalScore?: number;
   wordsAnswered?: number;
+  /** M5 Ultimate Boss Blind fields */
+  isUltimateBoss?: boolean;
+  bossTwist?: BossTwist;
 }
 
 export interface QueueOptions {

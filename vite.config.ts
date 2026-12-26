@@ -7,14 +7,11 @@ export default defineConfig({
     react(),
     {
       name: 'word-dungeon-icons',
-      transformIndexHtml: () => [
-        {
-          tag: 'link',
-          attrs: { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
-        },
-        { tag: 'link', attrs: { rel: 'icon', type: 'image/svg+xml', href: '/dungeon.svg' } },
-        { tag: 'meta', attrs: { name: 'theme-color', content: '#131126' } },
-      ],
+      transformIndexHtml: (html) =>
+        html.replace(
+          'rel="apple-touch-icon" href="/pwa-icon.svg"',
+          'rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"',
+        ),
     },
     VitePWA({
       registerType: 'prompt',
@@ -26,11 +23,13 @@ export default defineConfig({
         theme_color: '#131126',
         background_color: '#131126',
         display: 'standalone',
+        orientation: 'portrait',
         start_url: '/',
         scope: '/',
         icons: [
           { src: '/dungeon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/dungeon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/pwa-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
           { src: '/dungeon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },

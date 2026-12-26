@@ -1,3 +1,4 @@
+import { createGitHubGistAdapter } from '../db/cloudSync';
 import {
   BACKUP_SCHEMA_VERSION,
   createBackupPayload,
@@ -13,50 +14,48 @@ const file = 'word-dungeon.json';
 export class SyncError extends Error {}
 export function gistAdapter(id: string, token: string): CloudBackupAdapter {
   if (!/^[a-f0-9]{5,64}$/i.test(id) || !token) throw new SyncError('Enter a Gist ID and token.');
-  async function request(content?: string) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    try {
-      const response = await fetch('https://api.github.com/gists/' + id, {
-        method: content ? 'PATCH' : 'GET',
-        cache: 'no-store',
-        redirect: 'error',
-        credentials: 'omit',
-        signal: controller.signal,
-        headers: {
-          Authorization: 'Bearer ' + token,
-          Accept: 'application/vnd.github+json',
-          ...(content ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: content ? JSON.stringify({ files: { [file]: { content } } }) : undefined,
-      });
-      if (!response.ok)
-        throw new SyncError(
-          'GitHub ' + response.status + ' · Check your Gist ID and token permissions.',
-        );
-      const gist = await response.json();
-      if (gist.public !== false || gist.id !== id)
-        throw new SyncError('Use a secret Gist. Public Gists are blocked.');
-      return gist.files[file];
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  const url = 'https://api.github.com/gists/' + id;
+  // Keep the UI's secret-only policy and never forward credentials to a raw file URL.
+  const adapter = createGitHubGistAdapter({
+    gistId: id,
+    token,
+    filename: file,
+    fetchImpl: async (input, init) => {
+      if (input !== url) throw new SyncError('Unexpected Gist URL.');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch(input, {
+          ...init,
+          cache: 'no-store',
+          redirect: 'error',
+          credentials: 'omit',
+          signal: controller.signal,
+        });
+        if (!response.ok)
+          throw new SyncError(
+            'GitHub ' + response.status + ' · Check your Gist ID and token permissions.',
+          );
+        const gist = await response.clone().json();
+        if (gist.public !== false || gist.id !== id)
+          throw new SyncError('Use a secret Gist. Public Gists are blocked.');
+        if (gist.files[file]?.truncated)
+          throw new SyncError('Incomplete Gist · Use a complete local JSON backup.');
+        return response;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  });
   return {
     provider: 'gist',
     async upload(json) {
       if (new Blob([json]).size > 1000000)
         throw new SyncError('Over 1 MB · Export a local backup instead.');
-      await request();
-      await request(json);
-      return { syncTs: Date.now(), remoteId: id };
+      await adapter.download();
+      return adapter.upload(json);
     },
-    async download() {
-      const item = await request();
-      if (item?.truncated)
-        throw new SyncError('Incomplete Gist · Use a complete local JSON backup.');
-      return item?.content ?? null;
-    },
+    download: adapter.download,
   };
 }
 

@@ -158,6 +158,7 @@ export interface ApplyHandInput {
   runState: RunState;
   item: QueueItem;
   correct: boolean;
+  usedHint?: boolean;
   intervalDays?: number;
   card?: Pick<Card, 'fsrs' | 'knownSkipped' | 'shiny' | 'rarity'> | null;
   enhancement?: CardEnhancement;
@@ -207,6 +208,7 @@ export function applyHandToRunState(input: ApplyHandInput): ApplyHandResult {
     runState,
     item,
     correct,
+    usedHint = false,
     intervalDays = 0,
     card,
     enhancement,
@@ -250,6 +252,8 @@ export function applyHandToRunState(input: ApplyHandInput): ApplyHandResult {
     enhancement,
     jokers: runState.jokers,
     safetyNetUsedInBlind: runState.safetyNetUsedInBlind ?? false,
+    bossTwist: runState.bossTwist ?? 'none',
+    usedHint,
   });
 
   const nextCombo = correct
