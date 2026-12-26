@@ -402,3 +402,68 @@
     animation: none;
   }
 }
+.quick-plan {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  margin-top: 13px;
+  padding: 15px 12px;
+  border-radius: 11px;
+  background: radial-gradient(ellipse at top left, #254570aa, transparent 72%), #181632;
+  border: 1px solid #49466c;
+}
+.quick-plan .chip {
+  margin: 0;
+  width: 52px;
+}
+.quick-plan h2 {
+  font-size: 23px;
+  margin-bottom: 5px;
+}
+.quick-target {
+  margin-left: auto;
+  color: var(--gold);
+  font: 32px/1 var(--pixel);
+  text-align: center;
+}
+.quick-target small {
+  font: 600 10px/1.3 system-ui;
+  letter-spacing: 0.8px;
+}
+.battle .slots:not(:has(.mini)) {
+  max-width: 230px;
+  gap: 6px;
+}
+.battle .slots:not(:has(.mini)) > span {
+  height: 44px;
+  background: #18152d66;
+  border-color: #9786bb69;
+}
+.battle .paper-top b {
+  letter-spacing: 0.6px;
+}
+.battle .foil .paper-top b {
+  color: #805006;
+}
+.offer,
+.game dialog {
+  background: radial-gradient(ellipse at 50% 39%, #fffdf9 10%, #fcf6e6 62%, #f3e5c9);
+}
+.offer svg {
+  filter: drop-shadow(0 3px #b3793633);
+}
+.mini .emblem-frame {
+  display: none;
+}
+@media (max-width: 355px) {
+  .quick-plan {
+    gap: 8px;
+    padding: 12px 7px;
+  }
+  .quick-plan .chip {
+    width: 40px;
+  }
+  .quick-plan h2 {
+    font-size: 20px;
+  }
+}

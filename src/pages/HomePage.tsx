@@ -1,4 +1,11 @@
-import { loadRunState, resumeOrRefreshRun, startDailyRun } from '../core/game';
+import { OfflineNotice } from '../components/Offline';
+import { BossBanner } from '../components/Exam';
+import {
+  splitQueueIntoBlinds,
+  loadRunState,
+  resumeOrRefreshRun,
+  startDailyRun,
+} from '../core/game';
 import type { RunState } from '../types';
 import { useState, useEffect } from 'react';
 import { getTodayQueue } from '../core/engine';
@@ -52,6 +59,7 @@ export default function HomePage({
 }: Props) {
   const { profile: p, words, tags, mastery } = library;
   const [queue, setQueue] = useState<TodayQueueResult>();
+  const [won, setWon] = useState(false);
   const [paused, setPaused] = useState<RunState>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,6 +72,12 @@ export default function HomePage({
       .then(([q, saved]) => {
         if (active) {
           setQueue(q);
+          setWon(
+            saved?.logicalDay === day &&
+              saved.phase === 'completed' &&
+              !!saved.blinds?.length &&
+              !!saved.blindCleared,
+          );
           setPaused(
             saved?.logicalDay === day && saved.phase && saved.phase !== 'completed'
               ? saved
@@ -79,6 +93,8 @@ export default function HomePage({
     };
   }, [tag, library, day]);
   const resume = paused && (paused.activeTagFilter?.[0] ?? '') === tag;
+  const plans = resume ? paused.blinds : splitQueueIntoBlinds(queue?.batchQueue ?? []);
+  const quick = plans?.length === 1 ? plans[0] : undefined;
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
   const counts = levels.map((l) => filtered.filter((w) => mastery.get(w.id) === l).length);
@@ -91,7 +107,9 @@ export default function HomePage({
   });
   const due = shouldRemindBackup(p);
   const age = p.lastBackupDay && queue ? diffLogicalDays(p.lastBackupDay, queue.logicalDay) : 0;
-  async function enter() {
+  const speaking = day >= p.paper4Start && day <= p.paper4End;
+  const oralTag = tags.find((t) => t.toLowerCase() === 'speaking');
+  async function enter(deck = tag) {
     setBusy(true);
     setError('');
     try {
@@ -101,15 +119,19 @@ export default function HomePage({
         await importRowsIntoDatabase(await res.json());
         await refresh();
       } else {
-        if (!resume && queue && !queue.batchQueue.length) return bank();
-        const options = { tags: tag ? [tag] : [] };
+        const options = { tags: deck ? [deck] : [] };
         const saved = await loadRunState();
-        if (
-          saved?.logicalDay === day &&
-          saved.phase !== 'completed' &&
-          saved?.phase &&
-          (saved.activeTagFilter?.[0] ?? '') !== tag
-        ) {
+        const sameDeck = (saved?.activeTagFilter?.[0] ?? '') === deck;
+        const continuing =
+          saved?.logicalDay === day && saved.phase && saved.phase !== 'completed' && sameDeck;
+        if (!continuing && !(await getTodayQueue(options)).batchQueue.length) {
+          if (deck !== tag) {
+            setTag(deck);
+            return;
+          }
+          return bank();
+        }
+        if (saved?.logicalDay === day && saved.phase !== 'completed' && saved?.phase && !sameDeck) {
           if (
             !confirm(
               'Start a different deck? This replaces your paused run. Recorded reviews are kept.',
@@ -118,14 +140,14 @@ export default function HomePage({
             return;
         }
         const next =
-          saved?.logicalDay === day &&
-          (!saved.phase ||
-            saved.phase === 'completed' ||
-            (saved.activeTagFilter?.[0] ?? '') !== tag)
+          saved?.logicalDay === day && (!saved.phase || saved.phase === 'completed' || !sameDeck)
             ? await startDailyRun(options)
             : (await resumeOrRefreshRun(options)).runState;
         if (next.phase === 'completed') bank();
-        else start(next);
+        else {
+          setTag(deck);
+          start(next);
+        }
       }
     } catch {
       setError(
@@ -157,21 +179,39 @@ export default function HomePage({
           <progress value={p.xp % 100} max="100" aria-label="Level progress" />
         </div>
       </header>
-      <section className="banner">
-        <Castle />
-        <div className="relative">
-          <small>HKDSE {p.examDate.slice(0, 4)} / ENGLISH</small>
-          <h2>{exam > 0 ? exam + ' DAYS' : exam === 0 ? 'TODAY' : 'EXAM ENDED'}</h2>
-          <b>Paper 1 &amp; 2　·　{date}</b>
-          <p>
-            {sprint > 0
-              ? 'Sprint in ' + sprint + ' days'
-              : exam >= 0
-                ? 'Sprint period'
-                : 'Sprint ended'}
-          </p>
-        </div>
-      </section>
+      <OfflineNotice />
+      {exam === 1 ? (
+        <BossBanner won={won} />
+      ) : (
+        <section className="banner">
+          <Castle />
+          <div className="relative">
+            <small>HKDSE {p.examDate.slice(0, 4)} / ENGLISH</small>
+            <h2>{exam > 0 ? exam + ' DAYS' : exam === 0 ? 'TODAY' : 'EXAM ENDED'}</h2>
+            <b>Paper 1 &amp; 2　·　{date}</b>
+            <p>
+              {sprint > 0
+                ? 'Sprint in ' + sprint + ' days'
+                : exam >= 0
+                  ? 'Sprint period'
+                  : 'Sprint ended'}
+            </p>
+          </div>
+        </section>
+      )}
+      {speaking &&
+        !empty &&
+        (oralTag ? (
+          <button className="oral" disabled={busy} onClick={() => enter(oralTag)}>
+            <Icon name="sound" size={34} />
+            <b>
+              <small>PAPER 4 · SPEAKING</small>Practise speaking words
+            </b>
+            <Icon name="arrow" />
+          </button>
+        ) : (
+          <p>Paper 4 · Import words tagged Speaking to practise.</p>
+        ))}
       {empty ? (
         <div className="intro flex items-center justify-between">
           <span className="flex gap-2 items-center">
@@ -182,15 +222,29 @@ export default function HomePage({
       ) : (
         <div className="tags" role="group" aria-label="Word tags">
           {['', ...tags].map((t) => (
-            <button key={t} aria-pressed={t === tag} onClick={() => setTag(t)}>
+            <button
+              key={t}
+              aria-pressed={t === tag}
+              onClick={() => {
+                setFocus(undefined);
+                setTag(t);
+              }}
+            >
               {t || 'All'}
             </button>
           ))}
         </div>
       )}
-      <section className="panel run-panel">
+      <section className={'panel run-panel' + (queue?.isSprint ? ' sprint' : '')}>
         <div className="row">
-          <h2>TODAY’S RUN</h2>
+          {queue?.isSprint ? (
+            <h2 className="sprint-tag">
+              <Icon name="flame" />
+              SPRINT · WEAK WORDS
+            </h2>
+          ) : (
+            <h2>TODAY’S RUN</h2>
+          )}
           <b className="gold flex items-center gap-1">
             <Icon name="clock" size={17} />
             {queue ? '~' + minutes(queue) + ' min' : '…'}
@@ -199,20 +253,41 @@ export default function HomePage({
         <p>
           {queue?.dueQueue.length ?? '–'} reviews　·　{queue?.newQueue.length ?? '–'} new words
         </p>
-        <div className="blinds">
-          {blinds.map(([symbol, label, mode], i) => (
-            <button
-              key={symbol}
-              aria-expanded={i === focus}
-              onClick={() => setFocus(focus === i ? undefined : i)}
-            >
-              <Chip symbol={symbol} />
-              <b>{label}</b>
-              <small>{mode}</small>
-            </button>
-          ))}
-        </div>
-        {focus !== undefined && <p className="mt-3">{blinds[focus][3]}</p>}
+        {queue?.isSprint && <p className="gold">New words paused · Weakest first</p>}
+        {quick ? (
+          <div className="quick-plan">
+            <Chip symbol={exam === 1 ? 'skull' : 'spade'} />
+            <div>
+              <h2>{exam === 1 ? 'ULTIMATE BOSS' : 'QUICK BLIND'}</h2>
+              <small>
+                One round · {quick.items.length} {quick.items.length === 1 ? 'word' : 'words'}
+              </small>
+            </div>
+            <div className="quick-target">
+              <small>TARGET</small>
+              {quick.targetScore}
+            </div>
+          </div>
+        ) : !empty && queue && !plans?.length ? (
+          <p className="gold">No cards due in this deck.</p>
+        ) : (
+          <div className="blinds">
+            {blinds.map(([symbol, label, mode], i) => (
+              <button
+                key={symbol}
+                aria-expanded={i === focus}
+                onClick={() => setFocus(focus === i ? undefined : i)}
+              >
+                <Chip symbol={symbol} />
+                <b>{label}</b>
+                <small>{mode}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {!quick && (empty || !!plans?.length) && focus !== undefined && (
+          <p className="mt-3">{blinds[focus][3]}</p>
+        )}
       </section>
       <section className="panel">
         <div className="row">
@@ -254,7 +329,7 @@ export default function HomePage({
           </button>
         )}
         {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy || (!queue && !error)} onClick={enter}>
+        <button className="primary" disabled={busy || (!queue && !error)} onClick={() => enter()}>
           {busy
             ? 'LOADING…'
             : empty

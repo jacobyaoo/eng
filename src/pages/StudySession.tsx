@@ -1,3 +1,5 @@
+import { BossBanner } from '../components/Exam';
+import { diffLogicalDays } from '../core/date';
 import { useEffect, useRef, useState } from 'react';
 import { isRunStateStale } from '../core/engine';
 import {
@@ -65,6 +67,9 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
       exit().catch(() => setError('Could not return home. Please retry.'));
   }
   const plan = run.blinds?.[run.blindIndex];
+  const ultimate =
+    diffLogicalDays(run.logicalDay, library.profile.examDate) === 1 &&
+    run.blindIndex === (run.blinds?.length ?? 0) - 1;
   const { item } = popNextRunItem(run);
   const word = library.words.find((w) => w.id === item?.wordId);
   const allCards = [...cards.values()];
@@ -126,6 +131,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
         </div>
       ) : run.phase === 'completed' ? (
         <div className="study justify-center text-center">
+          {ultimate && run.blindCleared && <BossBanner won />}
           <section className="paper result">
             <Icon name="Crown" size={46} />
             <h1>RUN COMPLETE</h1>
@@ -139,10 +145,11 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
           </button>
         </div>
       ) : item && word ? (
-        <div className={'study battle ' + item.mode}>
+        <div className={'study battle ' + item.mode + (ultimate ? ' ultimate-battle' : '')}>
           <Turn
             key={turn}
             {...{
+              ultimate,
               word,
               item,
               library,
@@ -168,6 +175,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
   );
 }
 interface TurnProps {
+  ultimate: boolean;
   word: Word;
   item: QueueItem;
   library: Library;
@@ -183,6 +191,7 @@ interface TurnProps {
   cards: Library['cards'];
 }
 function Turn({
+  ultimate,
   word,
   item,
   library,
@@ -285,6 +294,7 @@ function Turn({
   return (
     <>
       <ScoreHud
+        ultimate={ultimate}
         run={current}
         {...{ view, skipped, speed, leave, busy }}
         toggle={() =>

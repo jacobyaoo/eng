@@ -72,6 +72,7 @@ export function useScore(
   };
 }
 export function ScoreHud({
+  ultimate,
   run,
   view,
   skipped,
@@ -80,6 +81,7 @@ export function ScoreHud({
   leave,
   busy,
 }: {
+  ultimate: boolean;
   run: RunState;
   view: ReturnType<typeof useScore>;
   skipped: Set<string>;
@@ -98,10 +100,14 @@ export function ScoreHud({
         </button>
         <Chip
           symbol={
-            run.blindType === 'boss' ? 'skull' : run.blindType === 'big' ? 'diamond' : 'spade'
+            ultimate || run.blindType === 'boss'
+              ? 'skull'
+              : run.blindType === 'big'
+                ? 'diamond'
+                : 'spade'
           }
         />
-        <h2>{plan.label.toUpperCase()}</h2>
+        <h2>{ultimate ? 'ULTIMATE BOSS' : plan.label.toUpperCase()}</h2>
         <b className="gold flex items-center">
           <Icon name="flame" size={16} />×{run.combo}
         </b>

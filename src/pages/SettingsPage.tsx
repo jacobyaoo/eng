@@ -1,3 +1,5 @@
+import { CloudSync } from '../components/CloudSync';
+import { BossPreview } from '../components/Exam';
 import { useState } from 'react';
 import { exportBackup, importBackupJson, requestPersistentStorage } from '../db/backup';
 import { savePreferences, type Library } from '../components/library';
@@ -162,6 +164,7 @@ export default function SettingsPage({
               />
             </label>
           ))}
+          <BossPreview />
         </section>
         <section className="panel stack">
           <h2>STUDY</h2>
@@ -228,6 +231,7 @@ export default function SettingsPage({
         Manage skipped words <Icon name="arrow" />
       </button>
       {!backupFirst && section}
+      <CloudSync last={library.profile.cloudBackup?.lastSyncTs} {...{ busy, setBusy, refresh }} />
     </div>
   );
 }

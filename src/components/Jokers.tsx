@@ -27,12 +27,19 @@ function Emblem({ id }: { id: JokerId }) {
         <path fill="#4055b9" d="M6 22Q21 18 36 29Q50 18 66 22V56Q50 54 36 64Q21 54 6 56Z" />
         <path fill="#ffdf8b" d="M10 15Q24 13 36 25Q47 13 62 15V48Q50 46 36 57Q22 46 10 48Z" />
         <path d="M36 25V57M16 24L29 29M16 32L29 37M16 40L29 45M43 29L56 24M43 37L56 32M43 45L56 40" />
+        <path stroke="#a12b38" strokeWidth="1" fill="#e74636" d="M18 48L24 50V63L21 59L18 61Z" />
+        <path
+          fill="#ffd85a"
+          strokeWidth="1.5"
+          d="M36 1L39 10L48 13L39 16L36 25L33 16L24 13L33 10Z"
+        />
       </>
     ),
     safety_net: (
       <>
         <path fill="#ffc344" d="M36 5Q22 17 7 16L12 45L36 67L60 45L65 16Q50 17 36 5Z" />
         <path fill="#14908c" d="M36 13L15 22L19 42L36 58L53 42L57 22Z" />
+        <path stroke="#9fffe7" strokeWidth="1.5" d="M36 18L20 25L23 40L36 52L49 40L52 25Z" />
         <path stroke="#fff1a0" strokeWidth="5" d="M26 34L34 42L47 27" />
       </>
     ),
@@ -57,6 +64,7 @@ function Emblem({ id }: { id: JokerId }) {
           fill="#fc6642"
           d="M32 65Q3 57 13 24L24 35Q21 21 36 4Q37 21 51 28L54 18Q72 55 40 65Z"
         />
+        <path stroke="#ffce84" strokeWidth="2" d="M17 36Q16 49 24 54M37 18L42 26" />
         <path fill="#ffda55" d="M36 65Q15 54 37 33Q37 44 48 46Q51 59 36 65Z" />
       </>
     ),
@@ -71,6 +79,15 @@ function Emblem({ id }: { id: JokerId }) {
       strokeLinecap="round"
       fill="none"
     >
+      <g className="emblem-frame" strokeWidth="1.3">
+        <circle cx="36" cy="36" r="31" stroke="#cd8536" fill="#ffe9b9" />
+        <circle cx="36" cy="36" r="27" stroke="#d18e3b" strokeDasharray="2 3" />
+        <path
+          fill="#e69832"
+          stroke="#973e28"
+          d="M4 40L7 48L14 51L7 54L4 61L2 54L0 51L2 48ZM61 6L63 11L69 13L63 15L61 21L59 15L53 13L59 11Z"
+        />
+      </g>
       {art[id]}
       <path
         fill="#ffc449"
