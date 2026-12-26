@@ -1,0 +1,203 @@
+import type { Card as FsrsCard } from 'ts-fsrs';
+
+export interface WordSense {
+  pos: string;
+  zh: string;
+  enDef?: string;
+}
+
+export interface Word {
+  id: string;
+  headword: string;
+  variants: string[];
+  posList: string[];
+  senses: WordSense[];
+  zh: string;
+  enDef?: string;
+  ipa: string;
+  example?: string;
+  extraExamples?: string[];
+  clozeSentence?: string;
+  clozeAnswer?: string;
+  clozeVariants?: string[];
+  audioUrl?: string;
+  freqRank: number;
+  tags: string[];
+}
+
+export type CardRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
+export interface Card {
+  wordId: string;
+  fsrs: FsrsCard;
+  lastLoggedDay: string | null;
+  knownSkipped?: boolean;
+  shiny: boolean;
+  rarity: CardRarity;
+}
+
+export type MasteryLevel = 'Egg' | 'Hatchling' | 'Chick' | 'Eagle' | 'Crown';
+
+export type QuestionMode = 'preview' | 'mcq' | 'dictation' | 'cloze';
+
+export type ReviewMode = Exclude<QuestionMode, 'preview'>;
+
+/**
+ * Valid FSRS ratings used by Word Dungeon (Easy is intentionally never used):
+ * 1 = Again (wrong), 2 = Hard (hint used), 3 = Good (direct correct).
+ */
+export type AllowedFsrsRating = 1 | 2 | 3;
+
+export interface Review {
+  id: string;
+  wordId: string;
+  day: string;
+  mode: ReviewMode;
+  rating: AllowedFsrsRating;
+  ts: number;
+}
+
+export type CloudBackupProvider = 'none' | 'gist' | 'kv';
+
+export interface CloudBackupConfig {
+  provider: CloudBackupProvider;
+  lastSyncTs?: number;
+}
+
+export type AnimationSpeed = 'normal' | 'fast' | 'instant';
+
+export interface ProfileSettings {
+  requestRetention: number;
+  animationSpeed: AnimationSpeed;
+  customKeyboardFallback: boolean;
+  audioFallbackMode: boolean;
+}
+
+export interface Profile {
+  id: string;
+  xp: number;
+  level: number;
+  streak: number;
+  freezeCards: number;
+  lastCompletedDay: string | null;
+  lastBackupDay: string | null;
+  lastFreezeGrantWeek?: string | null;
+  storagePersisted?: boolean;
+  cloudBackup?: CloudBackupConfig;
+  paper4Start: string;
+  paper4End: string;
+  sprintStart: string;
+  examDate: string;
+  dailyReviewCap: number;
+  unlockedJokers: string[];
+  settings: ProfileSettings;
+}
+
+export type BlindType = 'small' | 'big' | 'boss' | 'quick';
+
+export type QueueItemKind = 'due' | 'new_preview' | 'new_delayed' | 'practice';
+
+export interface QueueItem {
+  wordId: string;
+  kind: QueueItemKind;
+  mode: QuestionMode;
+}
+
+export interface DelayedNewQueueItem {
+  wordId: string;
+  /** Number of regular questions remaining before this delayed MCQ becomes eligible. */
+  triggerAfter: number;
+}
+
+export interface RunState {
+  id?: string;
+  seed: string;
+  logicalDay: string;
+  ante: number;
+  blindIndex: number;
+  blindType: BlindType;
+  targetScore: number;
+  currentScore: number;
+  handsRemaining: number;
+  gold: number;
+  jokers: string[];
+  batchQueue: QueueItem[];
+  delayedNewQueue: DelayedNewQueueItem[];
+  marked: string[];
+  combo: number;
+  bestCombo: number;
+  activeTagFilter?: string[];
+}
+
+export interface QueueOptions {
+  tags?: string[];
+  now?: Date;
+  includePractice?: boolean;
+}
+
+export interface TodayQueueResult {
+  logicalDay: string;
+  dueQueue: QueueItem[];
+  newQueue: QueueItem[];
+  batchQueue: QueueItem[];
+  delayedNewQueue: DelayedNewQueueItem[];
+  totalDueAvailable: number;
+  cappedDueCount: number;
+  newPerDay: number;
+  unlearnedCount: number;
+  isSprint: boolean;
+  activeTagFilter?: string[];
+}
+
+export interface AnswerOutcome {
+  wordId: string;
+  mode: QuestionMode;
+  correct: boolean;
+  usedHint?: boolean;
+  isPostQueuePractice?: boolean;
+  isDelayedNew?: boolean;
+  now?: Date;
+}
+
+export interface RecordAnswerResult {
+  wordId: string;
+  logicalDay: string;
+  fsrsRecorded: boolean;
+  rating: AllowedFsrsRating | null;
+  xpEarned: number;
+  masteryBefore: MasteryLevel;
+  masteryAfter: MasteryLevel;
+  card: Card;
+  review: Review | null;
+  streakUpdated: boolean;
+  profile: Profile;
+}
+
+export const DEFAULT_PROFILE_ID = 'default';
+
+export const DEFAULT_PROFILE: Profile = {
+  id: DEFAULT_PROFILE_ID,
+  xp: 0,
+  level: 1,
+  streak: 0,
+  freezeCards: 0,
+  lastCompletedDay: null,
+  lastBackupDay: null,
+  lastFreezeGrantWeek: null,
+  storagePersisted: false,
+  cloudBackup: {
+    provider: 'none',
+  },
+  paper4Start: '2027-03-09',
+  paper4End: '2027-03-18',
+  sprintStart: '2027-03-22',
+  examDate: '2027-04-09',
+  dailyReviewCap: 120,
+  unlockedJokers: [],
+  settings: {
+    requestRetention: 0.88,
+    animationSpeed: 'normal',
+    customKeyboardFallback: false,
+    audioFallbackMode: false,
+  },
+};
