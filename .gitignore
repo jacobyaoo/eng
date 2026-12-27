@@ -27,3 +27,5 @@ wordbanks/
 *.csv
 *.xlsx
 *.xls
+
+!public/word-dungeon-template.csv

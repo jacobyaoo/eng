@@ -91,10 +91,10 @@ describe('pullGist', () => {
     const remoteReview: Review = {
       id: 'rev_remote_1',
       wordId: 'remote_apple',
+      day: '2026-12-26',
       ts: later.getTime(),
       rating: 3,
       mode: 'mcq',
-      responseMs: 1200,
     };
 
     const incoming = makeRemotePayload({
@@ -188,10 +188,10 @@ describe('pullGist', () => {
     await db.reviews.put({
       id: 'rev_1',
       wordId: 'local_apple',
+      day: '2026-12-26',
       ts,
       rating: 3,
       mode: 'mcq',
-      responseMs: 900,
     });
 
     // Same review ID, same remapped word, but different rating
@@ -202,10 +202,10 @@ describe('pullGist', () => {
         {
           id: 'rev_1',
           wordId: 'remote_apple',
+          day: '2026-12-26',
           ts,
           rating: 1,
           mode: 'mcq',
-          responseMs: 900,
         },
       ],
     });
@@ -225,10 +225,10 @@ describe('pullGist', () => {
         {
           id: 'rev_1',
           wordId: 'remote_banana',
+          day: '2026-12-26',
           ts,
           rating: 3,
           mode: 'mcq',
-          responseMs: 900,
         },
       ],
     });

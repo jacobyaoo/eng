@@ -13,7 +13,7 @@ import {
   type ImportMergeResult,
   type ImportOptions,
   type RawWordImportRow,
-} from '../core/import';
+} from '../core/wordImport';
 import { createInitialCard } from '../core/scheduler';
 
 export const DEFAULT_DB_NAME = 'WordDungeonDB';
@@ -64,8 +64,12 @@ export async function ensureProfile(database: WordDungeonDB = db): Promise<Profi
     ultimateBossClears: 0,
     seenJokers: [],
   };
-  await database.profile.put(initial);
-  return initial;
+  return database.transaction('rw', database.profile, async () => {
+    const concurrent = await database.profile.get(DEFAULT_PROFILE_ID);
+    if (concurrent) return concurrent;
+    await database.profile.add(initial);
+    return initial;
+  });
 }
 
 /**
@@ -89,7 +93,7 @@ export async function importRowsIntoDatabase(
 
     if (mergeResult.createdWords.length > 0) {
       const newCards = mergeResult.createdWords.map((w) => createInitialCard(w.id, now));
-      await database.cards.bulkPut(newCards);
+      await database.cards.bulkAdd(newCards);
     }
 
     return mergeResult;

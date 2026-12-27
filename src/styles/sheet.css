@@ -1,0 +1,82 @@
+dialog.sheet {
+  margin: auto;
+  width: min(440px, 100% - 28px);
+  max-width: none;
+  max-height: min(88dvh, var(--visible, 100dvh) - 24px);
+  background: linear-gradient(140deg, #2e264e, #1b1732);
+  color: #fffaf3;
+  border: 1px solid #716098;
+  border-radius: 18px;
+  padding: 0;
+  box-shadow:
+    0 5px #100d22,
+    0 20px 48px #03022266;
+  text-align: left;
+  overscroll-behavior: contain;
+  outline: 0;
+}
+dialog.sheet::backdrop {
+  background: #07061dc9;
+}
+.sheet > header {
+  padding: 8px 12px 8px 21px;
+  background: #251f40;
+  border-bottom: 1px solid #51476c;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.sheet h2 {
+  font-size: 27px;
+}
+.sheet-body {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.sheet-body p {
+  margin: 0;
+  line-height: 1.55;
+}
+.sheet-body small {
+  font-weight: 500;
+}
+.estimate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -8px -4px;
+  padding-inline: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.estimate:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.estimate-total {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 32px/1 var(--pixel);
+  color: var(--gold);
+}
+.estimate-grid {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto auto;
+  text-align: right;
+  border-radius: 12px;
+  background: #14112b99;
+  padding: 14px;
+  gap: 12px;
+}
+.estimate-grid > div {
+  display: contents;
+}
+.estimate-grid > :first-child,
+.estimate-grid b {
+  text-align: left;
+}

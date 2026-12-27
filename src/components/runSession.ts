@@ -1,13 +1,6 @@
-import { rewards } from './challenges';
 import { db } from '../db/database';
+import { recordAnswer, markAsKnown, isRunStateStale } from '../core/engine';
 import {
-  recordAnswer,
-  recordAchievementProgress,
-  markAsKnown,
-  isRunStateStale,
-} from '../core/engine';
-import {
-  rollShinyUpgrade,
   createShopState,
   applyHandToRunState,
   deriveUnlockedReviewModes,
@@ -15,8 +8,9 @@ import {
   popNextRunItem,
   saveRunState,
   getRemainingRunQueue,
+  type ApplyHandResult,
 } from '../core/game';
-import type { RunState, QueueItem, AnswerOutcome } from '../types';
+import type { RunState, QueueItem, AnswerOutcome, Card, RecordAnswerResult } from '../types';
 
 // Hold the unpopped queue until both the review and the hand are committed.
 // A paused tab must not overwrite a newer hand or shop purchase.
@@ -32,7 +26,33 @@ export function transition<T>(before: RunState, change: () => Promise<T>) {
     },
   );
 }
-export function playHand(before: RunState, outcome: AnswerOutcome, known: boolean) {
+export interface Feedback {
+  result?: RecordAnswerResult;
+  hand: ApplyHandResult;
+  correct: boolean;
+}
+
+export async function playHand(
+  before: RunState,
+  outcome: AnswerOutcome,
+  known: boolean,
+  practiceCard?: Card,
+): Promise<{ next: RunState; feedback?: Feedback }> {
+  if (before.practiceMode) {
+    const { item, runState } = popNextRunItem(before);
+    if (known || !item || item.kind !== 'practice' || item.wordId !== outcome.wordId) {
+      throw new Error('Unexpected practice card');
+    }
+    const hand = applyHandToRunState({
+      runState,
+      item: { ...item, mode: outcome.mode },
+      correct: outcome.correct,
+      usedHint: outcome.usedHint,
+      card: practiceCard,
+      intervalDays: practiceCard?.fsrs.scheduled_days,
+    });
+    return { next: hand.runState, feedback: { hand, correct: outcome.correct } };
+  }
   return transition(before, async () => {
     const { item, runState } = popNextRunItem(before);
     if (!item || item.wordId !== outcome.wordId) throw Error('Unexpected card');
@@ -64,29 +84,8 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
       return { next };
     }
     const card = await db.cards.get(item.wordId);
-    const result = item.mode === 'preview' ? undefined : await recordAnswer(outcome);
-    const tally = rewards(before);
-    let becameShiny = false;
-    if (result?.fsrsRecorded) {
-      const upgrade = rollShinyUpgrade({
-        card: result.card,
-        correct: outcome.correct,
-        intervalDays: card?.fsrs.scheduled_days ?? 0,
-      });
-      becameShiny = upgrade.becameShiny;
-      if (becameShiny) {
-        result.card = upgrade.card;
-        await db.cards.put(result.card);
-        const progress = await recordAchievementProgress();
-        result.profile = progress.profile;
-        if (progress.newlyUnlocked.length > 0) {
-          result.newlyUnlockedAchievements = [
-            ...(result.newlyUnlockedAchievements ?? []),
-            ...progress.newlyUnlocked,
-          ];
-        }
-      }
-    }
+    const recorded = await recordAnswer(outcome);
+    const result = item.mode === 'preview' ? undefined : recorded;
     const final = runState.handsRemaining === 0 && result;
     const hand = applyHandToRunState({
       runState,
@@ -94,27 +93,14 @@ export function playHand(before: RunState, outcome: AnswerOutcome, known: boolea
       correct: outcome.correct,
       usedHint: outcome.usedHint,
       card,
+      result,
       intervalDays: card?.fsrs.scheduled_days ?? 0,
       unlockedModes: final ? deriveUnlockedReviewModes(await db.cards.toArray()) : undefined,
     });
-    const earned = {
-      xp: tally.xp + (result?.xpEarned ?? 0),
-      mastered:
-        result?.masteryAfter === 'Crown' && result.masteryBefore !== 'Crown'
-          ? [...tally.mastered, item.wordId]
-          : tally.mastered,
-      shiny: becameShiny ? [...tally.shiny, item.wordId] : tally.shiny,
-    };
-    const updated = { ...hand.runState, rewards: earned };
-    const next = await saveRunState(updated);
-    hand.runState = next;
-    return {
-      next,
-      feedback: result ? { result, hand, becameShiny, correct: outcome.correct } : undefined,
-    };
+    const next = await saveRunState(hand.runState);
+    return { next, feedback: result ? { result, hand, correct: outcome.correct } : undefined };
   });
 }
-export type Feedback = NonNullable<Awaited<ReturnType<typeof playHand>>['feedback']>;
 export function cardProgress(run: RunState, skipped: Set<string>) {
   const count = (items: QueueItem[]) =>
     items.reduce(

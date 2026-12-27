@@ -58,7 +58,7 @@ export const ALL_JOKER_IDS: ReadonlyArray<JokerId> = [
 ];
 
 export function isJokerId(value: string): value is JokerId {
-  return value in JOKER_CATALOG;
+  return Object.hasOwn(JOKER_CATALOG, value);
 }
 
 export function getJokerDefinition(id: JokerId): JokerDefinition {

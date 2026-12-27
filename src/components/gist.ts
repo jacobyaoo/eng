@@ -7,7 +7,7 @@ import {
   type CloudBackupAdapter,
 } from '../db/backup';
 import { db } from '../db/database';
-import { normalizeHeadwordKey } from '../core/import';
+import { normalizeHeadwordKey } from '../core/wordImport';
 import { calcLevelFromXp } from '../core/mastery';
 
 const file = 'word-dungeon.json';

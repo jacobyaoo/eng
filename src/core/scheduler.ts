@@ -1,3 +1,4 @@
+import { hasCloze } from './questions';
 import {
   createEmptyCard,
   fsrs,
@@ -108,19 +109,14 @@ export function restoreKnownCard(card: Card): Card {
  * Checks whether a card is due for review on the given logical day.
  */
 export function isCardDue(card: Card, now: Date = new Date()): boolean {
-  if (card.knownSkipped === true) {
-    return false;
-  }
-  if (isCardUnlearned(card)) {
-    return false;
-  }
-  const logicalDay = getLogicalDay(now);
-  if (card.lastLoggedDay === logicalDay) {
-    return false;
-  }
-  const dueDate = card.fsrs.due instanceof Date ? card.fsrs.due : new Date(card.fsrs.due);
-  const endOfToday = getLogicalDayEnd(logicalDay);
-  return dueDate.getTime() <= endOfToday.getTime();
+  const day = getLogicalDay(now);
+  return isDueBy(card, day, getLogicalDayEnd(day).getTime());
+}
+
+function isDueBy(card: Card, day: string, endMs: number): boolean {
+  if (card.knownSkipped || isCardUnlearned(card) || card.lastLoggedDay === day) return false;
+  const due = card.fsrs.due;
+  return (due instanceof Date ? due.getTime() : new Date(due).getTime()) <= endMs;
 }
 
 /**
@@ -151,24 +147,13 @@ export function pickDefaultModeForCard(card: Card, word?: Word): QuestionMode {
     return 'preview';
   }
   // Prefer highest unlocked mode that the word supports
-  if (allowed.includes('cloze') && word?.clozeSentence && word?.clozeAnswer) {
+  if (allowed.includes('cloze') && word && hasCloze(word)) {
     return 'cloze';
   }
   if (allowed.includes('dictation')) {
     return 'dictation';
   }
   return 'mcq';
-}
-
-function matchesTagFilter(word: Word, tags?: string[]): boolean {
-  if (!tags || tags.length === 0) {
-    return true;
-  }
-  const normalizedFilter = new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean));
-  if (normalizedFilter.size === 0) {
-    return true;
-  }
-  return word.tags.some((t) => normalizedFilter.has(t.trim().toLowerCase()));
 }
 
 /**
@@ -190,16 +175,21 @@ export function buildTodayQueue(params: {
   const logicalDay = getLogicalDay(now);
   const cap = profile.dailyReviewCap > 0 ? profile.dailyReviewCap : DEFAULT_DAILY_REVIEW_CAP;
 
+  const endMs = getLogicalDayEnd(logicalDay).getTime();
+  const filter = new Set((options?.tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean));
   const cardByWordId = new Map<string, Card>();
+  let alreadyReviewed = 0;
   for (const card of cards) {
     cardByWordId.set(card.wordId, card);
+    // Only repeat reviews consume the daily cap. A first recall has reps = 1.
+    if (card.lastLoggedDay === logicalDay && card.fsrs.reps > 1) alreadyReviewed++;
   }
 
   const wordById = new Map<string, Word>();
   const filteredWords: Word[] = [];
   for (const word of words) {
     wordById.set(word.id, word);
-    if (matchesTagFilter(word, options?.tags)) {
+    if (!filter.size || word.tags.some((tag) => filter.has(tag.trim().toLowerCase()))) {
       filteredWords.push(word);
     }
   }
@@ -210,10 +200,11 @@ export function buildTodayQueue(params: {
   );
 
   // 1. Collect due cards and sort weakest-first
-  const allDueCards = filteredCards.filter((card) => isCardDue(card, now));
+  const allDueCards = filteredCards.filter((card) => isDueBy(card, logicalDay, endMs));
   allDueCards.sort(compareCardWeakness);
 
-  const cappedDueCards = allDueCards.slice(0, cap);
+  const remainingCap = Math.max(0, cap - alreadyReviewed);
+  const cappedDueCards = allDueCards.slice(0, remainingCap);
   const dueQueue: QueueItem[] = cappedDueCards.map((card) => ({
     wordId: card.wordId,
     kind: 'due',
@@ -222,10 +213,7 @@ export function buildTodayQueue(params: {
 
   // 2. Collect unlearned cards (knownSkipped excluded), ordered by freqRank ascending
   const unlearnedPairs = filteredWords
-    .map((word) => ({
-      word,
-      card: cardByWordId.get(word.id) ?? createInitialCard(word.id, now),
-    }))
+    .map((word, index) => ({ word, card: filteredCards[index] }))
     .filter(({ card }) => isCardUnlearned(card))
     .sort((a, b) => a.word.freqRank - b.word.freqRank);
 
@@ -254,6 +242,7 @@ export function buildTodayQueue(params: {
     batchQueue,
     delayedNewQueue: [],
     totalDueAvailable: allDueCards.length,
+    reviewCapReached: remainingCap === 0 && allDueCards.length > 0,
     cappedDueCount: cappedDueCards.length,
     newPerDay,
     unlearnedCount,

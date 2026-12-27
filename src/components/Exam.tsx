@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useRef } from 'react';
 import { Icon } from './Art';
 import '../styles/exam.css';
@@ -59,9 +60,9 @@ export function BossBanner({ won = false }: { won?: boolean }) {
     <section className={'ultimate' + (won ? ' victory' : '')}>
       <Crest won={won} />
       <div>
-        <small>HKDSE · {won ? 'COMMEMORATIVE BADGE' : 'EXAM EVE'}</small>
-        <h2>{won ? 'CROWN OF COURAGE' : 'ULTIMATE BOSS'}</h2>
-        <b>{won ? 'Final blind cleared' : 'One day to go · Final review'}</b>
+        <small>HKDSE · {won ? tr('COMMEMORATIVE BADGE') : tr('EXAM EVE')}</small>
+        <h2>{won ? tr('CROWN OF COURAGE') : tr('ULTIMATE BOSS')}</h2>
+        <b>{won ? tr('Final blind cleared') : tr('One day to go · Final review')}</b>
       </div>
     </section>
   );
@@ -71,19 +72,20 @@ export function BossPreview() {
   return (
     <>
       <button className="boss-preview" type="button" onClick={() => ref.current?.showModal()}>
-        <Icon name="skull" /> Preview Ultimate Boss <Icon name="arrow" />
+        <Icon name="skull" /> {tr('Preview Ultimate Boss')} <Icon name="arrow" />
       </button>
       <dialog className="boss-modal" ref={ref}>
         <div className="stack">
-          <h2>EXAM EVE · PREVIEW</h2>
+          <h2>{tr('EXAM EVE · PREVIEW')}</h2>
           <BossBanner />
           <p>
-            Finish the last blind on the day before Papers 1 &amp; 2 to earn this badge. Previewing
-            it won’t affect your progress.
+            {tr(
+              'The day before Papers 1 & 2, face up to 18 of your weakest due words. Earn +2 Mult for each correct answer without a hint. Finish the round to earn the badge. This preview leaves your progress untouched.',
+            )}
           </p>
           <BossBanner won />
           <button className="secondary" type="button" onClick={() => ref.current?.close()}>
-            Close preview
+            {tr('Close preview')}
           </button>
         </div>
       </dialog>

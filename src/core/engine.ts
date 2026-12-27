@@ -37,7 +37,6 @@ import {
 } from './mistakes';
 import {
   applyFsrsReview,
-  buildTodayQueue,
   createInitialCard,
   markCardAsKnown,
   restoreKnownCard,
@@ -48,7 +47,9 @@ import {
   type AccuracyBreakdownResult,
   type LearningTrendResult,
 } from './stats';
-import { updateStreak } from './streak';
+import { isValidDuration, recordDuration } from './studyTime';
+import { buildDailyQueue, rollShinyUpgrade } from './game/milestones';
+import { STREAK_MIN_VALID_REVIEWS, updateStreak } from './streak';
 
 export interface RunStateDayValidation {
   valid: boolean;
@@ -108,7 +109,10 @@ export interface LearningEngine {
 /**
  * Creates a DOM-free learning engine facade bound to a Dexie database instance.
  */
-export function createLearningEngine(database: WordDungeonDB = db): LearningEngine {
+export function createLearningEngine(
+  database: WordDungeonDB = db,
+  rng: () => number = Math.random,
+): LearningEngine {
   async function getTodayQueue(options?: QueueOptions): Promise<TodayQueueResult> {
     const [words, cards, profile] = await Promise.all([
       database.words.toArray(),
@@ -116,7 +120,7 @@ export function createLearningEngine(database: WordDungeonDB = db): LearningEngi
       ensureProfile(database),
     ]);
 
-    return buildTodayQueue({
+    return buildDailyQueue({
       words,
       cards,
       profile,
@@ -148,6 +152,7 @@ export function createLearningEngine(database: WordDungeonDB = db): LearningEngi
         masteryBefore,
         masteryAfter: masteryBefore,
         card: existingCard,
+        becameShiny: false,
         review: null,
         streakUpdated: false,
         profile,
@@ -176,14 +181,41 @@ export function createLearningEngine(database: WordDungeonDB = db): LearningEngi
           now,
         });
 
-        if (scheduleResult.fsrsRecorded) {
-          await database.cards.put(scheduleResult.card);
-          if (scheduleResult.review) {
-            await database.reviews.put(scheduleResult.review);
+        const durationMs = isValidDuration(outcome.durationMs)
+          ? Math.round(outcome.durationMs)
+          : undefined;
+        const timings = recordDuration(profile.timings, outcome.mode, durationMs);
+
+        // A replay, a preview or a second tab answering the same card must
+        // never mint XP, grant a freeze card or roll another Shiny upgrade.
+        if (!scheduleResult.fsrsRecorded) {
+          if (outcome.mode === 'preview' && !outcome.isPostQueuePractice && durationMs) {
+            await database.profile.update(profile.id, { timings });
+            profile.timings = timings;
           }
-        } else if (!(await database.cards.get(outcome.wordId))) {
-          await database.cards.put(existingCard);
+          return {
+            wordId: outcome.wordId,
+            logicalDay,
+            fsrsRecorded: false,
+            rating: null,
+            xpEarned: 0,
+            masteryBefore,
+            masteryAfter: masteryBefore,
+            card: existingCard,
+            review: null,
+            becameShiny: false,
+            streakUpdated: false,
+            profile,
+          };
         }
+
+        const { card, becameShiny } = rollShinyUpgrade({
+          card: scheduleResult.card,
+          correct: outcome.correct,
+          intervalDays: intervalBeforeDays,
+          rng,
+        });
+        await database.cards.put(card);
 
         const xpEarned = calcXp({
           correct: outcome.correct,
@@ -193,31 +225,44 @@ export function createLearningEngine(database: WordDungeonDB = db): LearningEngi
           intervalDays: Math.max(intervalBeforeDays, existingCard.fsrs.stability),
         });
 
+        const masteryAfter = getMasteryLevel(card);
+        const review = scheduleResult.review && {
+          ...scheduleResult.review,
+          durationMs,
+          xpEarned,
+          masteryBefore,
+          masteryAfter,
+          becameShiny,
+        };
+        if (review) await database.reviews.put(review);
+
         const nextXp = profile.xp + xpEarned;
         const nextLevel = calcLevelFromXp(nextXp);
 
-        // Count valid FSRS reviews logged on this logical day + check unfiltered queue completion
-        const [todayReviewsCount, totalReviewsCount, allWords, allCards, runStates] =
-          await Promise.all([
-            database.reviews.where('day').equals(logicalDay).count(),
-            database.reviews.count(),
-            database.words.toArray(),
-            database.cards.toArray(),
-            database.runState.toArray(),
-          ]);
+        // Count valid FSRS reviews logged on this logical day + total reviews for achievements
+        const [todayReviewsCount, totalReviewsCount, allCards, runStates] = await Promise.all([
+          database.reviews.where('day').equals(logicalDay).count(),
+          database.reviews.count(),
+          database.cards.toArray(),
+          database.runState.toArray(),
+        ]);
 
-        const unfilteredQueue = buildTodayQueue({
-          words: allWords,
-          cards: allCards,
-          profile,
-          options: { now },
-        });
-        const completedUnfilteredQueue =
-          allWords.length > 0 && unfilteredQueue.batchQueue.length === 0;
+        let completedUnfilteredQueue = false;
+        if (
+          profile.lastCompletedDay !== logicalDay &&
+          todayReviewsCount < STREAK_MIN_VALID_REVIEWS
+        ) {
+          const words = await database.words.toArray();
+          completedUnfilteredQueue =
+            words.length > 0 &&
+            buildDailyQueue({ words, cards: allCards, profile, options: { now } }).batchQueue
+              .length === 0;
+        }
 
         const streakResult = updateStreak(
           {
             ...profile,
+            timings,
             xp: nextXp,
             level: nextLevel,
           },
@@ -258,9 +303,10 @@ export function createLearningEngine(database: WordDungeonDB = db): LearningEngi
           rating: scheduleResult.rating,
           xpEarned,
           masteryBefore,
-          masteryAfter: getMasteryLevel(scheduleResult.card),
-          card: scheduleResult.card,
-          review: scheduleResult.review,
+          masteryAfter,
+          card,
+          becameShiny,
+          review,
           streakUpdated: streakResult.streakUpdated,
           profile: finalProfile,
           newlyUnlockedAchievements: achievementCheck.newlyUnlocked,

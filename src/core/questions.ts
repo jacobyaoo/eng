@@ -26,7 +26,7 @@ export interface DictationQuestion {
   ipa: string;
   audioUrl?: string;
   acceptedAnswers: string[];
-  fallbackFrom?: 'cloze';
+  fallbackFrom?: 'cloze' | 'mcq';
 }
 
 export interface ClozeQuestion {
@@ -66,7 +66,7 @@ export type GeneratedQuestion =
  * - converts to lowercase
  */
 export function normalizeSpelling(input: string): string {
-  return input.trim().replace(/\s+/g, ' ').toLowerCase();
+  return input.normalize('NFKC').trim().replace(/[‘’ʼ]/g, "'").replace(/[‐‑–]/g, '-').replace(/\s+/g, ' ').toLowerCase();
 }
 
 /**
@@ -268,6 +268,7 @@ export function generateMcqQuestion(
   target: Word,
   allWords: ReadonlyArray<Word>,
   rng: () => number = Math.random,
+  distinctMeanings = false,
 ): McqQuestion {
   const targetNorm = normalizeSpelling(target.headword);
   const candidates = allWords.filter(
@@ -293,9 +294,12 @@ export function generateMcqQuestion(
   const chosen: Word[] = [];
   const chosenIds = new Set<string>([target.id]);
 
+  // Preserve the legacy generator for callers needing four raw options. The
+  // study UI asks for fewer options when the other meanings are ambiguous.
   const pickFromTier = (pool: Word[]) => {
     for (const cand of shuffleWithRng(pool, rng)) {
       if (chosen.length >= 3) break;
+      if (distinctMeanings && (!cand.zh.trim() || chosen.some(w=>hasZhOverlap(w,cand)))) continue;
       if (!chosenIds.has(cand.id)) {
         chosen.push(cand);
         chosenIds.add(cand.id);
@@ -305,7 +309,7 @@ export function generateMcqQuestion(
 
   pickFromTier(tier1);
   pickFromTier(tier2);
-  pickFromTier(tier3);
+  if (!distinctMeanings) pickFromTier(tier3);
 
   const options: McqOption[] = shuffleWithRng(
     [
@@ -342,7 +346,7 @@ export function generateMcqQuestion(
  */
 export function generateDictationQuestion(
   word: Word,
-  fallbackFrom?: 'cloze',
+  fallbackFrom?: 'cloze' | 'mcq',
 ): DictationQuestion {
   const acceptedAnswers = Array.from(
     new Set([word.headword, ...word.variants].map((s) => s.trim()).filter(Boolean)),
@@ -359,6 +363,10 @@ export function generateDictationQuestion(
   };
 }
 
+export function hasCloze(word:Word) {
+  return !!word.clozeAnswer?.trim() && /_{2,}/.test(word.clozeSentence??'');
+}
+
 /**
  * Generates a Cloze question strictly from precomputed `clozeSentence`, `clozeAnswer`, and `clozeVariants`
  * (never performs runtime stem replacement).
@@ -367,7 +375,7 @@ export function generateDictationQuestion(
 export function generateClozeQuestion(word: Word): ClozeQuestion | DictationQuestion {
   const sentence = word.clozeSentence?.trim();
   const answer = word.clozeAnswer?.trim();
-  if (!sentence || !answer) {
+  if (!sentence || !answer || !hasCloze(word)) {
     return generateDictationQuestion(word, 'cloze');
   }
 
@@ -417,8 +425,11 @@ export function generateQuestion(
   switch (mode) {
     case 'preview':
       return generatePreviewQuestion(target);
-    case 'mcq':
-      return generateMcqQuestion(target, allWords, rng);
+    case 'mcq': {
+      const question=generateMcqQuestion(target,allWords,rng,true);
+      if (!target.zh.trim() || question.options.length < 2) return generateDictationQuestion(target,'mcq');
+      return question;
+    }
     case 'dictation':
       return generateDictationQuestion(target);
     case 'cloze':

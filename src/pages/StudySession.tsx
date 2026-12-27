@@ -1,5 +1,8 @@
-import { BossBanner } from '../components/Exam';
-import { rewards } from '../components/challenges';
+import { displayMeaning, tr } from '../i18n';
+import { AnswerReview, SpellingReview, nextReviewText } from '../components/AnswerReview';
+import { useStudyKeys } from '../components/useStudyKeys';
+import { spellingHint } from '../core/spellingFeedback';
+import { RunResult } from '../components/RunResult';
 import { useEffect, useRef, useState } from 'react';
 import { isRunStateStale } from '../core/engine';
 import {
@@ -13,8 +16,9 @@ import {
 } from '../core/game';
 import { generateQuestion, gradeQuestionAnswer } from '../core/questions';
 import { pronounce, stopAudio, unlockSound } from '../audio';
-import { Icon } from '../components/Art';
-import { type Library, noteTime, saveStudySettings } from '../components/library';
+import { Icon, Sprite } from '../components/Art';
+import { useAnswerTimer, vibrateOnMiss } from '../components/useAnswerTimer';
+import { type Library, saveStudySettings } from '../components/library';
 import type { AnimationSpeed, QueueItem, RunState, Word } from '../types';
 import { playHand, transition, type Feedback } from '../components/runSession';
 import { ScoreHud, useScore } from '../components/ScoreHud';
@@ -23,11 +27,12 @@ import { Shop } from '../components/Jokers';
 interface SessionProps {
   library: Library;
   initial: RunState;
+  returnLabel: string;
   muted: boolean;
   exit: () => Promise<void>;
 }
 const speeds: AnimationSpeed[] = ['normal', 'fast', 'instant'];
-export default function StudySession({ library, initial, muted, exit }: SessionProps) {
+export default function StudySession({ library, initial, muted, exit, returnLabel }: SessionProps) {
   const [run, setRun] = useState(initial);
   const [settings, setSettings] = useState(library.profile.settings);
   const [error, setError] = useState('');
@@ -39,8 +44,9 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
   function configure(changes: Partial<typeof settings>) {
     const updated = { ...settings, ...changes };
     setSettings(updated);
+    if (run.practiceMode) return;
     saveStudySettings(library.profile.id, updated).catch(() =>
-      setError('Preference changed for this run only.'),
+      setError(tr('Preference changed for this run only.')),
     );
   }
   function advance(next: RunState) {
@@ -56,7 +62,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
     try {
       advance(await transition(run, () => saveRunState(next)));
     } catch {
-      setError('Could not save this action. Reload to resume the latest run.');
+      setError(tr('Could not save this action. Reload to resume the latest run.'));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -64,11 +70,10 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
   }
   function leave() {
     if (!saving.current && !busy)
-      exit().catch(() => setError('Could not return home. Please retry.'));
+      exit().catch(() => setError(tr('Could not return home. Please retry.')));
   }
   const plan = run.blinds?.[run.blindIndex];
-  const ultimate = !!run.isUltimateBoss;
-  const loot = rewards(run);
+  const ultimate = run.isUltimateBoss === true;
   const { item } = popNextRunItem(run);
   const word = library.words.find((w) => w.id === item?.wordId);
   const allCards = [...cards.values()];
@@ -82,21 +87,22 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
         <Shop run={run} cards={allCards} change={change} leave={leave} />
       ) : run.phase === 'unmet' ? (
         <div className="study justify-center text-center">
-          <section role="dialog" aria-label="Blind result" className="paper result">
-            <h2>{plan?.label.toUpperCase()}</h2>
+          <section role="dialog" aria-label={tr('Blind result')} className="paper result">
+            <h2>{tr(plan?.label ?? '').toUpperCase()}</h2>
             <h1>
               {run.currentScore} / {run.targetScore}
             </h1>
             <b>
               {run.currentScore >= run.targetScore
-                ? 'Target reached'
-                : run.targetScore - run.currentScore + ' points to go'}
+                ? tr('Target reached')
+                : run.targetScore - run.currentScore + ' ' + tr('points to go')}
             </b>
             <p>
               {practice.length
-                ? (run.marked.length ? 'Replay missed words' : 'Replay this blind') +
-                  ' for points only. Your XP and reviews stay unchanged.'
-                : 'All cards marked known. Continue without a reward.'}
+                ? (run.marked.length ? tr('Replay missed words') : tr('Replay this blind')) +
+                  ' ' +
+                  tr('for points only. Your XP and reviews stay unchanged.')
+                : tr('All cards marked known. Continue without a reward.')}
             </p>
           </section>
           {practice.length ? (
@@ -107,7 +113,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
                   change({ ...overtime, batchQueue: practice, handsRemaining: practice.length })
                 }
               >
-                OVERTIME WAVE <Icon name="arrow" />
+                {tr('OVERTIME WAVE')} <Icon name="arrow" />
               </button>
               <button
                 className="secondary"
@@ -118,45 +124,19 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
                   )
                 }
               >
-                Soft Clear · +${plan?.softClearGold}
+                {tr('Soft Clear · +$')}
+                {plan?.softClearGold}
               </button>
             </>
           ) : (
             <button className="primary" onClick={() => change(advanceToNextBlind(run))}>
-              CONTINUE
+              {tr('CONTINUE')}
             </button>
           )}
-          <button onClick={leave}>Pause run</button>
+          <button onClick={leave}>{tr('Pause run')}</button>
         </div>
       ) : run.phase === 'completed' ? (
-        <div className="study justify-center text-center">
-          {ultimate && run.blindCleared && <BossBanner won />}
-          <section className="paper result finish">
-            <Icon name="Crown" size={46} />
-            <h1>
-              {run.blindType === 'boss' && run.currentScore >= run.targetScore
-                ? 'BOSS DEFEATED'
-                : 'RUN COMPLETE'}
-            </h1>
-            <div className="loot">
-              {[
-                '+' + loot.xp + ' XP',
-                '+' + loot.mastered.length + ' Crown',
-                '+' + loot.shiny.length + ' Shiny',
-              ].map((x) => (
-                <b key={x}>{x}</b>
-              ))}
-            </div>
-            <h2>{run.totalScore} POINTS</h2>
-            <p>
-              {run.wordsAnswered} {run.wordsAnswered === 1 ? 'answer' : 'answers'} · Best combo ×
-              {run.bestCombo} · ${run.gold}
-            </p>
-          </section>
-          <button className="primary" onClick={leave}>
-            BACK HOME <Icon name="arrow" />
-          </button>
-        </div>
+        <RunResult run={run} words={library.words} {...{ returnLabel, leave, advance }} />
       ) : item && word ? (
         <div className={'study battle ' + item.mode + (ultimate ? ' ultimate-battle' : '')}>
           <Turn
@@ -181,7 +161,7 @@ export default function StudySession({ library, initial, muted, exit }: SessionP
         </div>
       ) : (
         <button className="secondary" onClick={leave}>
-          Card unavailable · Back home
+          {tr('Card unavailable · Back home')}
         </button>
       )}
     </div>
@@ -227,10 +207,16 @@ function Turn({
   const [feedback, setFeedback] = useState<Feedback>();
   const custom = settings.customKeyboardFallback;
   const input = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
+  useEffect(() => {
+    if (!custom && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [custom]);
   useEffect(() => {
     if (custom && input.current) input.current.scrollLeft = input.current.scrollWidth;
   }, [answer, custom]);
-  const started = useRef(performance.now());
+  const elapsedMs = useAnswerTimer();
   const locked = useRef(false);
 
   const silent = settings.audioFallbackMode;
@@ -239,10 +225,11 @@ function Turn({
   const speed = settings.animationSpeed;
   const view = useScore(feedback?.hand.scoreBreakdown, speed, muted, settled?.combo ?? 0);
   const card = cards.get(word.id);
-  const [interval] = useState(() => card?.fsrs.scheduled_days ?? 0);
-  const level = feedback?.result.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
+  const level = feedback?.result?.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
   const enhancement = feedback?.hand.scoreBreakdown.enhancement ?? resolveCardEnhancement(card);
   const foil = enhancement !== 'none';
+  const shiny = card?.shiny;
+  const discovered = feedback?.result?.becameShiny;
   const current =
     view.done && settled
       ? {
@@ -257,7 +244,7 @@ function Turn({
   const reveal = mode === 'preview' || !!feedback;
   const showWord = mode === 'mcq' || reveal;
   const pos = word.posList.join(' / ');
-  const title = mode === 'mcq' ? (item.kind === 'new_delayed' ? 'Recall' : 'MCQ') : mode;
+  const title = mode === 'mcq' ? (item.kind === 'new_delayed' ? tr('Recall') : tr('MCQ')) : mode;
   useEffect(() => stopAudio, []);
   function listen() {
     setAudioFailed(false);
@@ -266,7 +253,7 @@ function Turn({
   async function submit(value: string, known = false) {
     if (locked.current) return;
     if (isRunStateStale({ logicalDay: day })) {
-      setFailure('A new study day has started. End this run and restart from Home.');
+      setFailure(tr('A new study day has started. End this run and restart from Home.'));
       return;
     }
     locked.current = true;
@@ -281,6 +268,7 @@ function Turn({
         run,
         {
           wordId: word.id,
+          durationMs: elapsedMs(),
           mode,
           correct,
           usedHint: hint,
@@ -288,21 +276,35 @@ function Turn({
           isPostQueuePractice: item.kind === 'practice',
         },
         known,
+        card,
       );
-      noteTime(mode, started.current);
+      if (outcome && !outcome.correct && settings.vibrateOnMiss !== false) vibrateOnMiss();
       if (known && card) cards.set(word.id, { ...card, knownSkipped: true });
       if (outcome) {
-        cards.set(word.id, outcome.result.card);
+        if (outcome.result) cards.set(word.id, outcome.result.card);
         setAnswer(value);
         setFeedback(outcome);
       } else advance(next);
     } catch {
       locked.current = false;
-      setFailure('Could not save. Try again.');
+      setFailure(tr('Could not save. Try again.'));
     } finally {
       setBusy(false);
     }
   }
+  const next = feedback ? () => advance(feedback.hand.runState) : undefined;
+  const revealHint = !feedback && !hint && mode !== 'preview' ? () => setHint(true) : undefined;
+  useStudyKeys({
+    busy,
+    question: q,
+    input,
+    next,
+    submit,
+    leave,
+    hint: revealHint,
+    listen: showWord || (mode === 'dictation' && !silent) ? listen : undefined,
+  });
+  const due = feedback?.result?.fsrsRecorded ? nextReviewText(feedback.result.card, day) : '';
   const label = word.headword.length > 13 ? 'long' : word.headword.length > 9 ? 'medium' : '';
   return (
     <>
@@ -317,24 +319,24 @@ function Turn({
       <article
         className={
           'paper ' +
-          (feedback?.becameShiny ? 'unlocked ' : '') +
-          (card?.shiny ? 'iridescent ' : '') +
           (foil ? 'foil ' : '') +
+          (shiny ? 'shiny ' : '') +
+          (discovered ? 'discovered ' : '') +
           (feedback ? (feedback.correct ? 'won' : 'lost') : !label && showWord ? 'tilt' : '')
         }
       >
         <div className="row paper-top">
           <b className="flex gap-2 items-center uppercase">
-            <Icon name={level} size={17} />
-            {title}
+            <Sprite name={level} />
+            {tr(title)}
           </b>
-          {card?.shiny ? (
-            <strong className="spark">✦ Shiny</strong>
-          ) : (
-            foil && <span>✦ {enhancement === 'foil' ? 'Foil' : 'Polychrome'}</span>
+          {(foil || shiny) && (
+            <span className="edition">
+              ✦ {shiny ? tr('Shiny') : enhancement === 'foil' ? tr('Foil') : tr('Polychrome')}
+            </span>
           )}
           {showWord && (
-            <button className="icon" aria-label="Play pronunciation" onClick={listen}>
+            <button className="icon" aria-label={tr('Play pronunciation')} onClick={listen}>
               <Icon name="sound" />
             </button>
           )}
@@ -343,11 +345,16 @@ function Turn({
           <>
             {!silent && (
               <button className="play" onClick={listen}>
-                <Icon name="sound" /> Play (en-GB)
+                <Icon name="sound" /> {tr('Play (en-GB)')}
               </button>
             )}
             <b>{pos}</b>
-            <p className="meaning">{meaning(word)}</p>
+            <p className="meaning">
+              {meaning(word) || word.enDef || tr('Listen and type what you hear.')}
+            </p>
+            {q.fallbackFrom === 'mcq' && (
+              <small>{tr('Spelling · Not enough distinct meanings for a choice')}</small>
+            )}
           </>
         )}
         {q.mode === 'cloze' && (
@@ -373,19 +380,32 @@ function Turn({
             )}
           </div>
         )}
-        {audioFailed && <p role="alert">Audio unavailable. Use the meaning instead.</p>}
+        {hint && !feedback && (q.mode === 'dictation' || q.mode === 'cloze') && (
+          <div className="spelling-hint">
+            {q.mode === 'cloze' && <small>{meaning(word) || word.enDef}</small>}
+            <b>{spellingHint(q.mode === 'cloze' ? q.answer : word.headword)}</b>
+          </div>
+        )}
+        {audioFailed && (
+          <p role="alert">
+            {tr('Audio unavailable.')}{' '}
+            {meaning(word) ? tr('Use the meaning instead.') : tr('Try a hint.')}
+          </p>
+        )}
         {(showWord || feedback) && (
-          <div className="ornament">{feedback ? level + ' · ' + interval + 'd interval' : '✦'}</div>
+          <div className="ornament">
+            {feedback ? tr(level) + (due ? ' · ' + due : ' ' + tr('· Practice')) : '✦'}
+          </div>
         )}
       </article>
       {failure && <p role="alert">{failure}</p>}
       {q.mode === 'preview' && (
         <div className="stack">
           <button disabled={busy} onClick={() => submit('')} className="primary">
-            GOT IT · RECALL LATER <Icon name="arrow" />
+            {tr('GOT IT · RECALL LATER')} <Icon name="arrow" />
           </button>
           <button disabled={busy} onClick={() => submit('', true)} className="secondary">
-            <Icon name="Crown" /> Mark as Known · Crown
+            <Sprite name="Crown" /> {tr('Mark as Known · Crown')}
           </button>
         </div>
       )}
@@ -403,6 +423,7 @@ function Turn({
               return (
                 <button
                   key={opt.wordId}
+                  aria-keyshortcuts={'ABCD'[i] + ' ' + (i + 1)}
                   disabled={!!feedback || busy}
                   className={status}
                   onClick={() => submit(opt.wordId)}
@@ -411,8 +432,10 @@ function Turn({
                     {status ? <Icon name={status === 'right' ? 'check' : 'close'} /> : 'ABCD'[i]}
                   </b>
                   <span>
-                    {opt.zh || 'No meaning supplied'}
-                    {status && <small>{status === 'right' ? 'Correct' : 'Your answer'}</small>}
+                    {displayMeaning(opt.zh) || tr('No meaning supplied')}
+                    {status && (
+                      <small>{status === 'right' ? tr('Correct') : tr('Your answer')}</small>
+                    )}
                   </span>
                 </button>
               );
@@ -424,12 +447,12 @@ function Turn({
                 {hint
                   ? word.example ||
                     word.enDef ||
-                    'Meaning starts with ' + (Array.from(meaning(word))[0] ?? '?') + '…'
-                  : 'Choose the meaning'}
+                    tr('Meaning starts with') + ' ' + (Array.from(meaning(word))[0] ?? '?') + '…'
+                  : tr('Choose the meaning')}
               </p>
               <button className="badge gold" disabled={hint || busy} onClick={() => setHint(true)}>
                 <Icon name="hint" size={16} />
-                {hint ? 'Hard' : 'Hint'}
+                {hint ? tr('Hard') : tr('Hint')}
               </button>
             </div>
           )}
@@ -446,9 +469,22 @@ function Turn({
           >
             <input
               ref={input}
-              aria-label="Spelling"
+              aria-label={tr('Spelling')}
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  (e.repeat || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+                )
+                  e.preventDefault();
+              }}
               readOnly={custom}
               inputMode={custom ? 'none' : 'text'}
               autoComplete="off"
@@ -456,13 +492,17 @@ function Turn({
               autoCapitalize="none"
               spellCheck={false}
               enterKeyHint="done"
-              placeholder="Type your answer"
+              placeholder={tr('Type your answer')}
             />
             <button className="play" disabled={busy || !answer.trim()}>
-              Submit ↵
+              {tr('Submit ↵')}
             </button>
           </form>
           <div className="row switches">
+            <button className="spell-help" disabled={hint || busy} onClick={revealHint}>
+              <Icon name="hint" size={16} />
+              {hint ? tr('Hint used') : tr('Hint')}
+            </button>
             {q.mode === 'dictation' && (
               <button
                 aria-pressed={silent}
@@ -471,16 +511,19 @@ function Turn({
                   configure({ audioFallbackMode: !silent });
                 }}
               >
-                {silent ? 'Enable audio' : 'Audio issue? Mute audio mode'}
+                {silent ? tr('Enable audio') : tr('Mute audio')}
               </button>
             )}
+            <button className="give-up" disabled={busy} onClick={() => submit('')}>
+              {tr('I don’t know')}
+            </button>
             <button onClick={() => configure({ customKeyboardFallback: !custom })}>
-              {custom ? 'System keys' : 'A–Z keys'}
+              {custom ? tr('System keys') : tr('A–Z keys')}
             </button>
           </div>
           {custom && (
             <div className="keyboard">
-              {['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row) => (
+              {['qwertyuiop', 'asdfghjkl', "zxcvbnm'-"].map((row) => (
                 <div key={row}>
                   {[...row].map((key) => (
                     <button key={key} onClick={() => setAnswer((a) => a + key)}>
@@ -490,12 +533,12 @@ function Turn({
                 </div>
               ))}
               <div>
-                <button aria-label="Delete" onClick={() => setAnswer((a) => a.slice(0, -1))}>
+                <button aria-label={tr('Delete')} onClick={() => setAnswer((a) => a.slice(0, -1))}>
                   <Icon name="erase" />
                 </button>
-                <button onClick={() => setAnswer((a) => a + ' ')}>space</button>
+                <button onClick={() => setAnswer((a) => a + ' ')}>{tr('space')}</button>
                 <button disabled={busy || !answer.trim()} onClick={() => submit(answer)}>
-                  return
+                  {tr('return')}
                 </button>
               </div>
             </div>
@@ -505,27 +548,30 @@ function Turn({
       {feedback && (
         <div className="stack text-center">
           <b role="status" className={feedback.correct ? 'success' : 'miss'}>
-            {feedback.correct ? '✓ Correct' : '✕ Incorrect'}　+{feedback.result.xpEarned} XP
-            {feedback.result.rating === 2 ? ' · Hard' : ''}
+            {discovered && <span className="shiny-reward">{tr('✦ Shiny unlocked!')}</span>}
+            {feedback.correct ? tr('✓ Correct') : tr('✕ Incorrect')}
+            {feedback.result?.fsrsRecorded
+              ? `　+${feedback.result.xpEarned} XP`
+              : ' ' + tr('· Practice')}
+            {feedback.result?.rating === 2 ? ' ' + tr('· Hard') : ''}
           </b>
-          {feedback.becameShiny && (
-            <strong className="spark">✦ SHINY UNLOCKED · {word.headword}</strong>
+          <AnswerReview {...{ feedback, word }} caption={view.caption} hinted={hint} />
+          {!feedback.correct && answer && (q.mode === 'dictation' || q.mode === 'cloze') && (
+            <SpellingReview
+              typed={answer}
+              expected={q.mode === 'cloze' ? q.answer : word.headword}
+            />
           )}
-          {view.caption && (
-            <small className="score-caption">
-              {view.caption}
-              {view.bonus ? ' · No hint +2M' : ''}
-            </small>
-          )}
-          {!feedback.correct && q.mode !== 'mcq' && <p>Your answer: {answer}</p>}
-          <button className="primary next" onClick={() => advance(feedback.hand.runState)}>
+          <button className="primary next" onClick={next} aria-keyshortcuts="Enter">
             {settled?.phase === 'shop'
-              ? 'ENTER SHOP'
+              ? tr('ENTER SHOP')
               : settled?.phase === 'completed'
-                ? 'FINISH RUN'
+                ? run.practiceMode
+                  ? tr('FINISH PRACTICE')
+                  : tr('FINISH RUN')
                 : settled?.phase === 'unmet'
-                  ? 'BLIND RESULT'
-                  : 'NEXT CARD'}{' '}
+                  ? tr('BLIND RESULT')
+                  : tr('NEXT CARD')}{' '}
             <Icon name="arrow" />
           </button>
         </div>
@@ -534,5 +580,5 @@ function Turn({
   );
 }
 function meaning(word: Word) {
-  return word.senses.map((s) => s.zh).join('；') || word.zh;
+  return displayMeaning(word.senses.map((s) => s.zh).join('；') || word.zh);
 }

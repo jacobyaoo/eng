@@ -1,6 +1,6 @@
 import { db, ensureProfile } from '../db/database';
 import { getMasteryLevel } from '../core/mastery';
-import type { Profile, QuestionMode, TodayQueueResult, Word } from '../types';
+import type { Profile, Word } from '../types';
 
 // The contract exposes the singleton tables but no list or preferences facade.
 export async function readLibrary() {
@@ -38,22 +38,16 @@ export async function savePreferences(profile: Profile) {
 export function hasTag(word: Word, tag: string) {
   return !tag || word.tags.some((t) => t.trim().toLowerCase() === tag.trim().toLowerCase());
 }
-const timings: Record<QuestionMode, number[]> = { preview: [], mcq: [], dictation: [], cloze: [] };
-const defaults = { preview: 7, mcq: 10, dictation: 20, cloze: 23 };
-export function noteTime(mode: QuestionMode, started: number) {
-  const seconds = (performance.now() - started) / 1000;
-  if (seconds < 0.25 || seconds > 120) return;
-  timings[mode] = [...timings[mode].slice(-19), seconds];
+
+export async function setStarred(wordId: string, starred: boolean) {
+  // Read the latest grade inside the write transaction. IndexedDB's native
+  // structured clone also preserves dates created in a different JS realm.
+  await db.transaction('rw', db.cards, async () => {
+    const current = await db.cards.get(wordId);
+    if (!current) throw new Error('Missing word');
+    await db.cards.put({ ...current, starred });
+  });
 }
-function seconds(mode: QuestionMode) {
-  const values = [...timings[mode]].sort((a, b) => a - b);
-  if (!values.length) return defaults[mode];
-  const middle = Math.floor(values.length / 2);
-  return values.length % 2 ? values[middle] : (values[middle] + values[middle - 1]) / 2;
-}
-export function minutes(queue: TodayQueueResult) {
-  const estimates = queue.batchQueue.map(
-    ({ mode }) => seconds(mode) + 1 + (mode === 'preview' ? seconds('mcq') + 1 : 0),
-  );
-  return Math.ceil(estimates.reduce((a, b) => a + b, 0) / 60);
+export function reviewsBetween(start: string, end: string) {
+  return db.reviews.where('day').between(start, end, true, true).toArray();
 }

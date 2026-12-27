@@ -1,24 +1,25 @@
-import { challenge } from '../components/challenges';
-import '../styles/dungeon.css';
+import { tr, language } from '../i18n';
 import { OfflineNotice } from '../components/Offline';
 import { BossBanner } from '../components/Exam';
 import {
   getExamMilestoneState,
+  planBlinds,
+  getRemainingRunQueue,
   buildPaper4SpeakingSprint,
-  saveRunState,
-  splitQueueIntoBlinds,
   loadRunState,
   resumeOrRefreshRun,
   startDailyRun,
 } from '../core/game';
 import type { RunState } from '../types';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { getTodayQueue } from '../core/engine';
 import { diffLogicalDays } from '../core/date';
 import { shouldRemindBackup } from '../db/backup';
 import { importRowsIntoDatabase } from '../db/database';
-import { Castle, Chip, Icon, levels } from '../components/Art';
-import { minutes, hasTag, type Library } from '../components/library';
+import { Sprite, Chip, Icon, levels } from '../components/Art';
+import { PracticePicker } from '../components/PracticePicker';
+import { TimeEstimate } from '../components/TimeEstimate';
+import { hasTag, type Library } from '../components/library';
 import type { TodayQueueResult } from '../types';
 
 const blinds = [
@@ -50,6 +51,8 @@ interface Props {
   start: (queue: RunState) => void;
   backup: () => void;
   bank: () => void;
+  openImport: () => void;
+  openStats: () => void;
 }
 export default function HomePage({
   library,
@@ -60,6 +63,8 @@ export default function HomePage({
   start,
   backup,
   bank,
+  openImport,
+  openStats,
 }: Props) {
   const { profile: p, words, tags, mastery } = library;
   const [queue, setQueue] = useState<TodayQueueResult>();
@@ -78,8 +83,9 @@ export default function HomePage({
           setQueue(q);
           setWon(
             saved?.logicalDay === day &&
+              saved.isUltimateBoss === true &&
               saved.phase === 'completed' &&
-              !!saved.isUltimateBoss &&
+              !!saved.blinds?.length &&
               !!saved.blindCleared,
           );
           setPaused(
@@ -90,13 +96,21 @@ export default function HomePage({
         }
       })
       .catch(() => {
-        if (active) setError('Could not load today’s run.');
+        if (active) setError(tr('Could not load today’s run.'));
       });
     return () => {
       active = false;
     };
   }, [tag, library, day]);
   const resume = paused && (paused.activeTagFilter?.[0] ?? '') === tag;
+  const plans = resume ? paused.blinds : queue && planBlinds(queue);
+  const remaining = resume ? getRemainingRunQueue(paused) : queue?.batchQueue;
+  const reviewsLeft = remaining?.filter((item) => item.kind === 'due').length;
+  const newLeft = remaining?.filter(
+    (item) => item.kind === 'new_preview' || item.kind === 'new_delayed',
+  ).length;
+  const retryCount = remaining?.filter((item) => item.kind === 'practice').length;
+  const quick = plans?.length === 1 ? plans[0] : undefined;
   const empty = words.length === 0;
   const filtered = words.filter((w) => hasTag(w, tag));
   const counts = levels.map((l) => filtered.filter((w) => mastery.get(w.id) === l).length);
@@ -105,30 +119,30 @@ export default function HomePage({
     daysUntilSprint: sprint,
     isPaper4Period: speaking,
   } = getExamMilestoneState(p);
-  const date = new Date(p.examDate + 'T12:00:00Z').toLocaleDateString('en-GB', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
+  const date = new Date(p.examDate + 'T12:00:00Z').toLocaleDateString(
+    language === 'en' ? 'en-GB' : 'zh-CN',
+    {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    },
+  );
   const due = shouldRemindBackup(p);
   const age = p.lastBackupDay && queue ? diffLogicalDays(p.lastBackupDay, queue.logicalDay) : 0;
   const oralTag = tags.find((t) => t.toLowerCase() === 'speaking');
-  const cards = [...library.cards.values()];
-  const oral = speaking
-    ? buildPaper4SpeakingSprint({ words, cards, profile: p, speakingTag: oralTag })
-    : undefined;
-  const extra =
-    (queue?.isSprint || exam === 1) && queue && !paused && !won
-      ? challenge(queue, filtered, cards, exam === 1)
-      : undefined;
-  const boss = extra?.isUltimateBoss ? extra : undefined;
-  const plans = resume
-    ? paused.blinds
-    : (boss?.blinds ?? splitQueueIntoBlinds(queue?.batchQueue ?? []));
-  const quick = plans?.length === 1 ? plans[0] : undefined;
-  const done = filtered.filter((w) => library.cards.get(w.id)?.lastLoggedDay === day).length;
-  const total = done + (queue?.batchQueue.length ?? 0);
-  async function enter(deck = tag, special = deck === tag ? boss : undefined) {
+  const speakingStats = useMemo(
+    () =>
+      speaking && oralTag
+        ? buildPaper4SpeakingSprint({
+            words,
+            cards: [...library.cards.values()],
+            profile: p,
+            speakingTag: oralTag,
+          })
+        : null,
+    [speaking, oralTag, library, words, p],
+  );
+  async function enter(deck = tag) {
     setBusy(true);
     setError('');
     try {
@@ -140,17 +154,6 @@ export default function HomePage({
       } else {
         const options = { tags: deck ? [deck] : [] };
         const saved = await loadRunState();
-        if (special) {
-          if (
-            (saved?.logicalDay === day && saved.phase !== 'completed') ||
-            special.logicalDay !== day
-          ) {
-            await refresh();
-            return;
-          }
-          start(await saveRunState(special));
-          return;
-        }
         const sameDeck = (saved?.activeTagFilter?.[0] ?? '') === deck;
         const continuing =
           saved?.logicalDay === day && saved.phase && saved.phase !== 'completed' && sameDeck;
@@ -164,7 +167,9 @@ export default function HomePage({
         if (saved?.logicalDay === day && saved.phase !== 'completed' && saved?.phase && !sameDeck) {
           if (
             !confirm(
-              'Start a different deck? This replaces your paused run. Recorded reviews are kept.',
+              tr(
+                'Start a different deck? This replaces your paused run. Recorded reviews are kept.',
+              ),
             )
           )
             return;
@@ -182,8 +187,8 @@ export default function HomePage({
     } catch {
       setError(
         empty
-          ? 'Could not load the starter deck. Please retry.'
-          : 'Could not open the run. Please retry.',
+          ? tr('Could not load the starter deck. Please retry.')
+          : tr('Could not open the run. Please retry.'),
       );
     } finally {
       setBusy(false);
@@ -191,40 +196,27 @@ export default function HomePage({
   }
   return (
     <div className="home">
-      <header className="flex items-center gap-2">
-        <h1 className="logo mr-auto">
-          WORD
-          <br />
-          <span>DUNGEON</span>
-        </h1>
-        <div className="badge gold" aria-label={p.streak + ' day streak'}>
-          <Icon name="flame" />
-          {p.streak}
-        </div>
-        <div className="badge flex-col">
-          <div className="flex w-full justify-between gap-3">
-            Lv {p.level}
-            <span className="gold">{p.xp % 100} / 100 XP</span>
-          </div>
-          <progress value={p.xp % 100} max="100" aria-label="Level progress" />
-        </div>
-      </header>
       <OfflineNotice />
       {exam === 1 ? (
-        <BossBanner won={won} />
+        <BossBanner won={won || p.bossClearedDay === day} />
       ) : (
         <section className="banner">
-          <Castle />
           <div className="relative">
-            <small>HKDSE {p.examDate.slice(0, 4)} / ENGLISH</small>
-            <h2>{exam > 0 ? exam + ' DAYS' : exam === 0 ? 'TODAY' : 'EXAM ENDED'}</h2>
-            <b>Paper 1 &amp; 2　·　{date}</b>
+            <small>
+              HKDSE {p.examDate.slice(0, 4)} / {tr('ENGLISH')}
+            </small>
+            <h2>
+              {exam > 0 ? exam + ' ' + tr('DAYS') : exam === 0 ? tr('TODAY') : tr('EXAM ENDED')}
+            </h2>
+            <b>
+              <Icon name="calendar" size={16} /> {tr('Paper 1 & 2 ·')}　{date}
+            </b>
             <p>
               {sprint > 0
-                ? 'Sprint in ' + sprint + ' days'
+                ? tr('Sprint in') + ' ' + sprint + ' ' + tr('days')
                 : exam >= 0
-                  ? 'Sprint period'
-                  : 'Sprint ended'}
+                  ? tr('Sprint period')
+                  : tr('Sprint ended')}
             </p>
           </div>
         </section>
@@ -235,24 +227,22 @@ export default function HomePage({
           <button className="oral" disabled={busy} onClick={() => enter(oralTag)}>
             <Icon name="sound" size={34} />
             <b>
-              <small>PAPER 4 · SPEAKING</small>
-              {oral?.readinessPercent}% ready · {oral?.masteredCount}/{oral?.totalSpeakingWords}{' '}
-              mastered
+              <small>{tr('PAPER 4 · SPEAKING')}</small>
+              {tr('Practise speaking words')}
+              {speakingStats && (
+                <span>
+                  {speakingStats.masteredCount} / {speakingStats.totalSpeakingWords}{' '}
+                  {tr('at Eagle or Crown ·')} {speakingStats.readinessPercent}%
+                </span>
+              )}
             </b>
             <Icon name="arrow" />
           </button>
         ) : (
-          <p>Paper 4 · Import words tagged Speaking to practise.</p>
+          <p>{tr('Paper 4 · Import words tagged Speaking to practise.')}</p>
         ))}
-      {empty ? (
-        <div className="intro flex items-center justify-between">
-          <span className="flex gap-2 items-center">
-            <Icon name="Word Bank" /> Starter deck
-          </span>
-          <span>20 HKDSE words</span>
-        </div>
-      ) : (
-        <div className="tags" role="group" aria-label="Word tags">
+      {!empty && (
+        <div className="tags" role="group" aria-label={tr('Word tags')}>
           {['', ...tags].map((t) => (
             <button
               key={t}
@@ -262,63 +252,74 @@ export default function HomePage({
                 setTag(t);
               }}
             >
-              {t || 'All'}
+              {t || tr('All')}
             </button>
           ))}
         </div>
       )}
       <section className={'panel run-panel' + (queue?.isSprint ? ' sprint' : '')}>
         <div className="row">
-          {queue?.isSprint ? (
+          {!empty && queue?.isSprint ? (
             <h2 className="sprint-tag">
               <Icon name="flame" />
-              SPRINT · WEAK WORDS
+              {tr('SPRINT · WEAK WORDS')}
             </h2>
           ) : (
-            <h2>TODAY’S RUN</h2>
+            <h2>
+              <Icon name="swords" />
+              {empty ? tr('BLIND GUIDE') : tr('TODAY’S RUN')}
+            </h2>
           )}
-          <b className="gold flex items-center gap-1">
-            <Icon name="clock" size={17} />
-            {queue
-              ? '~' + minutes(boss ? { ...queue, batchQueue: boss.batchQueue } : queue) + ' min'
-              : '…'}
-          </b>
+          {empty ? (
+            <small>{tr('3 BLINDS')}</small>
+          ) : remaining && remaining.length > 0 ? (
+            <TimeEstimate items={remaining} timings={p.timings} />
+          ) : (
+            <small>{!queue ? '…' : resume ? tr('RESULT') : tr('REST')}</small>
+          )}
         </div>
-        <p>
-          {queue?.dueQueue.length ?? '–'} {queue?.dueQueue.length === 1 ? 'review' : 'reviews'}　·　
-          {queue?.newQueue.length ?? '–'} new {queue?.newQueue.length === 1 ? 'word' : 'words'}
-        </p>
-        {!!total && !empty && (
-          <div className="daily-line">
-            <progress aria-label="Daily words" max={total} value={done} />
-            <small>
-              {done}/{total} today
-            </small>
-          </div>
+        {!empty && (
+          <p>
+            {reviewsLeft ?? '–'} {reviewsLeft === 1 ? tr('review') : tr('reviews')}　·　
+            {newLeft ?? '–'} {tr(newLeft === 1 ? 'new word' : 'new words')}
+            {retryCount ? ` · ${retryCount} ${tr('to retry')}` : ''}
+            {resume ? ' ' + tr('left') : ''}
+          </p>
         )}
-        {extra && !boss && (
-          <button className="drill" disabled={busy} onClick={() => enter(tag, extra)}>
-            Practise weakest {extra.handsRemaining} · No XP <Icon name="arrow" size={16} />
-          </button>
+        {!resume && queue?.reviewCapReached && (
+          <p className="gold">
+            {tr('Daily review limit reached.')} {queue.totalDueAvailable}{' '}
+            {tr('more due in this deck.')}
+          </p>
         )}
-        {queue?.isSprint && <p className="gold">New words paused · Weakest first</p>}
+        {!empty && queue?.isSprint && (
+          <p className="gold">
+            {quick?.isUltimateBoss
+              ? tr('Weakest first · +2 Mult without a hint')
+              : tr('New words paused · Weakest first')}
+          </p>
+        )}
         {quick ? (
           <div className="quick-plan">
             <Chip symbol={quick.isUltimateBoss ? 'skull' : 'spade'} />
             <div>
-              <h2>{quick.isUltimateBoss ? 'ULTIMATE BOSS' : quick.label.toUpperCase()}</h2>
+              <h2>{quick.isUltimateBoss ? tr('ULTIMATE BOSS') : tr('QUICK BLIND')}</h2>
               <small>
-                {quick.isUltimateBoss ? 'No hints +2 Mult' : 'One round'} · {quick.items.length}{' '}
-                {quick.items.length === 1 ? 'word' : 'words'}
+                {tr('One round ·')} {quick.items.length}{' '}
+                {tr(quick.items.length === 1 ? 'word' : 'words')}
               </small>
             </div>
             <div className="quick-target">
-              <small>TARGET</small>
+              <small>{tr('TARGET')}</small>
               {quick.targetScore}
             </div>
           </div>
         ) : !empty && queue && !plans?.length ? (
-          <p className="gold">No cards due in this deck.</p>
+          <p className="gold">
+            {queue.reviewCapReached
+              ? tr('Reviews resume at 04:00 HKT.')
+              : tr('No cards due in this deck.')}
+          </p>
         ) : (
           <div className="blinds">
             {blinds.map(([symbol, label, mode], i) => (
@@ -328,20 +329,30 @@ export default function HomePage({
                 onClick={() => setFocus(focus === i ? undefined : i)}
               >
                 <Chip symbol={symbol} />
-                <b>{label}</b>
-                <small>{mode}</small>
+                <b>{tr(label)}</b>
+                <small>{tr(mode)}</small>
               </button>
             ))}
           </div>
         )}
         {!quick && (empty || !!plans?.length) && focus !== undefined && (
-          <p className="mt-3">{blinds[focus][3]}</p>
+          <p className="mt-3">{tr(blinds[focus][3])}</p>
         )}
       </section>
-      <section className="panel">
+      <section className="panel mastery">
         <div className="row">
-          <h2>MASTERY</h2>
-          <small>{filtered.length} WORDS</small>
+          <h2>
+            <Icon name="chart" />
+            {tr('MASTERY')}
+          </h2>
+          <div className="mastery-tools">
+            <small>
+              {filtered.length} {filtered.length === 1 ? tr('WORD') : tr('WORDS')}
+            </small>
+            <button className="gold" aria-haspopup="dialog" onClick={openStats}>
+              {tr('Stats')} <Icon name="arrow" size={15} />
+            </button>
+          </div>
         </div>
         <div className="meter">
           {counts.map((n, i) =>
@@ -351,46 +362,69 @@ export default function HomePage({
         <div className="row tiers">
           {levels.map((l, i) => (
             <div key={l}>
-              <span style={{ color: 'var(--tier' + i + ')' }}>
-                <Icon name={l} size={16} />
-              </span>
-              {l}
+              <Sprite name={l} />
+              {tr(l)}
               <b>{counts[i]}</b>
             </div>
           ))}
         </div>
       </section>
-      <div className="home-actions">
+      <div className={'home-actions' + (empty ? ' starter' : '')}>
+        {empty && (
+          <>
+            <div className="deck-name">
+              <Sprite name="book" />
+              <div>
+                <h2>{tr('STARTER DECK')}</h2>
+                <p>{tr('20 HKDSE words')}</p>
+              </div>
+            </div>
+            <button className="own-deck" onClick={openImport}>
+              <Icon name="Import" size={17} /> {tr('Import your own')}
+            </button>
+          </>
+        )}
         {!empty && (
           <button className={'backup-link ' + (due ? 'gold' : '')} onClick={backup}>
             <Icon name="backup" />
             {!p.lastBackupDay
-              ? 'No backup yet'
+              ? tr('No backup yet')
               : age === 0
-                ? 'Backed up today'
-                : 'Last backup ' + age + 'd ago'}
-            　·　{due ? 'Back up now' : 'Back up'}
+                ? tr('Backed up today')
+                : tr('Last backup') + ' ' + age + tr('d ago')}
+            　·　{due ? tr('Back up now') : tr('Back up')}
           </button>
         )}
         {paused && !resume && (
           <button className="gold" onClick={() => setTag(paused.activeTagFilter?.[0] ?? '')}>
-            Paused run · {paused.activeTagFilter?.[0] || 'All'} →
+            {tr('Paused run ·')} {paused.activeTagFilter?.[0] || tr('All')} →
           </button>
         )}
         {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy || (!queue && !error)} onClick={() => enter()}>
-          {busy
-            ? 'LOADING…'
-            : empty
-              ? 'ADD STARTER DECK'
-              : resume
-                ? 'RESUME ' + (paused.phase === 'shop' ? 'SHOP' : 'RUN')
-                : boss || queue?.batchQueue.length
-                  ? 'START DAILY RUN'
-                  : 'NO CARDS DUE · WORD BANK'}
-          <Icon name="arrow" />
-        </button>
-        {empty && <p className="text-center mt-3">Or choose Import to use your own words.</p>}
+        {!empty &&
+        queue &&
+        !resume &&
+        !remaining?.length &&
+        filtered.some((w) => !library.cards.get(w.id)?.knownSkipped) ? (
+          <PracticePicker primary words={filtered} cards={library.cards} start={start} />
+        ) : (
+          <button className="primary" disabled={busy || (!queue && !error)} onClick={() => enter()}>
+            {busy
+              ? tr('LOADING…')
+              : empty
+                ? tr('ADD STARTER DECK')
+                : resume
+                  ? paused.phase === 'shop'
+                    ? tr('RESUME SHOP')
+                    : tr('RESUME RUN')
+                  : queue?.batchQueue.length
+                    ? tr('START DAILY RUN')
+                    : queue?.reviewCapReached
+                      ? tr('OPEN WORD BANK')
+                      : tr('NO CARDS DUE · WORD BANK')}
+            <Icon name="arrow" />
+          </button>
+        )}
       </div>
     </div>
   );

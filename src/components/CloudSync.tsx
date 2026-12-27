@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useState } from 'react';
 import { syncBackupToCloud } from '../db/backup';
 import { gistAdapter, pullGist, SyncError } from './gist';
@@ -21,7 +22,7 @@ export function CloudSync({
   async function sync(upload: boolean) {
     if (busy) return;
     if (!navigator.onLine) {
-      setStatus('Offline · Your local data is unchanged. Try again online.');
+      setStatus(tr('Offline · Your local data is unchanged. Try again online.'));
       return;
     }
     setBusy(true);
@@ -30,20 +31,24 @@ export function CloudSync({
       if (
         upload &&
         !confirm(
-          'Upload all words, reviews and settings to your secret Gist? This replaces word-dungeon.json.',
+          tr(
+            'Upload all words, reviews and settings to your secret Gist? This replaces word-dungeon.json.',
+          ),
         )
       )
         return;
-      setStatus(upload ? 'Uploading…' : 'Merging…');
+      setStatus(upload ? tr('Uploading…') : tr('Merging…'));
       if (upload) await syncBackupToCloud(adapter);
       else await pullGist(adapter);
-      setStatus(upload ? 'Backup uploaded.' : 'Words and reviews merged.');
+      setStatus(upload ? tr('Backup uploaded.') : tr('Words and reviews merged.'));
       await refresh();
     } catch (e) {
       setStatus(
         e instanceof SyncError
-          ? e.message
-          : 'Sync unavailable · Check your connection and backup. You can keep studying locally.',
+          ? tr(e.message)
+          : tr(
+              'Sync unavailable · Check your connection and backup. You can keep studying locally.',
+            ),
       );
     } finally {
       setBusy(false);
@@ -53,13 +58,15 @@ export function CloudSync({
     <details className="panel cloud">
       <summary className="row">
         <Icon name="backup" />
-        <h2 className="mr-auto">CLOUD SYNC</h2>
-        <small>{enabled ? 'Manual' : 'Off'}</small>
+        <h2 className="mr-auto">{tr('CLOUD SYNC')}</h2>
+        <small>{enabled ? tr('Manual') : tr('Off')}</small>
       </summary>
       <div className="stack">
-        <p>Last sync · {last ? new Date(last).toLocaleString() : 'Never'}</p>
+        <p>
+          {tr('Last sync ·')} {last ? new Date(last).toLocaleString() : tr('Never')}
+        </p>
         <label className="row">
-          Enable GitHub Gist for this visit
+          {tr('Enable GitHub Gist for this visit')}
           <input
             type="checkbox"
             checked={enabled}
@@ -75,12 +82,14 @@ export function CloudSync({
         {enabled && (
           <>
             <p className="gold">
-              Your token stays in memory until you leave Settings. It is sent only to GitHub and
-              never included in backup JSON.
+              {tr(
+                'Your token stays in memory until you leave Settings. It is sent only to GitHub and never included in backup JSON.',
+              )}
             </p>
             <p>
-              Use a dedicated secret Gist. Anyone with its link can read it. Sync runs only when you
-              tap a button.
+              {tr(
+                'Use a dedicated secret Gist. Anyone with its link can read it. Sync runs only when you tap a button.',
+              )}
             </p>
             <label>
               Gist ID
@@ -94,7 +103,7 @@ export function CloudSync({
               />
             </label>
             <label>
-              GitHub token
+              {tr('GitHub token')}
               <input
                 type="password"
                 autoComplete="off"
@@ -108,18 +117,19 @@ export function CloudSync({
               disabled={busy || !id || !token}
               onClick={() => sync(true)}
             >
-              Upload backup
+              {tr('Upload backup')}
             </button>
             <button
               className="secondary"
               disabled={busy || !id || !token}
               onClick={() => sync(false)}
             >
-              Pull &amp; merge
+              {tr('Pull & merge')}
             </button>
             <p>
-              Merge keeps your settings, uses the latest review schedule and keeps the higher XP
-              total. Maximum upload 1 MB.
+              {tr(
+                'Merge keeps your settings, uses the latest review schedule and keeps the higher XP total. Maximum upload 1 MB.',
+              )}
             </p>
             {status && (
               <p className="gold" role="status">

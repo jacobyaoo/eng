@@ -32,6 +32,7 @@ export interface Card {
   fsrs: FsrsCard;
   lastLoggedDay: string | null;
   knownSkipped?: boolean;
+  starred?: boolean;
   shiny: boolean;
   rarity: CardRarity;
 }
@@ -55,6 +56,12 @@ export interface Review {
   mode: ReviewMode;
   rating: AllowedFsrsRating;
   ts: number;
+  /** Optional on reviews made before the study history update. */
+  durationMs?: number;
+  xpEarned?: number;
+  masteryBefore?: MasteryLevel;
+  masteryAfter?: MasteryLevel;
+  becameShiny?: boolean;
 }
 
 export type CloudBackupProvider = 'none' | 'gist' | 'kv';
@@ -66,7 +73,10 @@ export interface CloudBackupConfig {
 
 export type AnimationSpeed = 'normal' | 'fast' | 'instant';
 
+export type AnswerTimings = Partial<Record<QuestionMode, number[]>>;
+
 export interface ProfileSettings {
+  vibrateOnMiss?: boolean;
   requestRetention: number;
   animationSpeed: AnimationSpeed;
   customKeyboardFallback: boolean;
@@ -109,6 +119,7 @@ export interface Profile {
   freezeCards: number;
   lastCompletedDay: string | null;
   lastBackupDay: string | null;
+  bossClearedDay?: string;
   lastFreezeGrantWeek?: string | null;
   storagePersisted?: boolean;
   cloudBackup?: CloudBackupConfig;
@@ -118,6 +129,7 @@ export interface Profile {
   examDate: string;
   dailyReviewCap: number;
   unlockedJokers: string[];
+  timings?: AnswerTimings;
   settings: ProfileSettings;
   /** M8 achievements, titles & collection tracking */
   achievements?: Partial<Record<AchievementId, AchievementRecord>>;
@@ -144,12 +156,7 @@ export interface DelayedNewQueueItem {
   triggerAfter: number;
 }
 
-export type JokerId =
-  | 'phonetic'
-  | 'etymology'
-  | 'scholar'
-  | 'safety_net'
-  | 'high_streak';
+export type JokerId = 'phonetic' | 'etymology' | 'scholar' | 'safety_net' | 'high_streak';
 
 export type CardEnhancement = 'none' | 'foil' | 'polychrome';
 
@@ -236,7 +243,22 @@ export interface ShopState {
   rerollCount: number;
 }
 
+export type PracticeMode = ReviewMode | 'mixed' | 'boss';
+
+export interface RunReport {
+  answered: number;
+  correct: number;
+  hinted: number;
+  xp: number;
+  misses: QueueItem[];
+  newCrowns: number;
+  newShinies: number;
+}
+
 export interface RunState {
+  /** Only in memory. Practice never replaces a persisted daily run. */
+  practiceMode?: PracticeMode | 'retry';
+  report?: RunReport;
   id?: string;
   seed: string;
   logicalDay: string;
@@ -275,12 +297,14 @@ export interface QueueOptions {
 }
 
 export interface TodayQueueResult {
+  ultimateBoss?: BlindPlan;
   logicalDay: string;
   dueQueue: QueueItem[];
   newQueue: QueueItem[];
   batchQueue: QueueItem[];
   delayedNewQueue: DelayedNewQueueItem[];
   totalDueAvailable: number;
+  reviewCapReached?: boolean;
   cappedDueCount: number;
   newPerDay: number;
   unlearnedCount: number;
@@ -291,6 +315,7 @@ export interface TodayQueueResult {
 export type StudySessionType = 'daily' | 'mistake_drill';
 
 export interface AnswerOutcome {
+  durationMs?: number;
   wordId: string;
   mode: QuestionMode;
   correct: boolean;
@@ -311,6 +336,7 @@ export interface RecordAnswerResult {
   masteryAfter: MasteryLevel;
   card: Card;
   review: Review | null;
+  becameShiny: boolean;
   streakUpdated: boolean;
   profile: Profile;
   newlyUnlockedAchievements?: AchievementDefinition[];

@@ -1,8 +1,9 @@
-import { Crest } from './Exam';
+import { tr } from '../i18n';
+import { KeyboardGuide } from './AnswerReview';
 import { useEffect, useState, useRef } from 'react';
 import { reward } from '../audio';
 import type { AnimationSpeed, RunState, ScoreBreakdown } from '../types';
-import { Chip, Icon } from './Art';
+import { Chip, Icon, Sprite } from './Art';
 import { MiniJokers } from './Jokers';
 import { cardProgress } from './runSession';
 
@@ -16,7 +17,6 @@ export function useScore(
   const instant = speed === 'instant' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const steps = score?.steps ?? [];
   const started = useRef(false);
-  const played = useRef(0);
   useEffect(() => {
     if (!score?.correct) return;
     const last = score.steps.length - 1;
@@ -24,17 +24,13 @@ export function useScore(
     const pitch = Math.min(4, combo);
     if (!started.current && !muted) reward(pitch, true);
     started.current = true;
-    if (instant) {
-      played.current = last;
-      setIndex(last);
-    }
+    if (instant) setIndex(last);
     if (!duration || last < 1) return;
     const timers = score.steps.slice(1).map((_, i) =>
-      i + 1 <= played.current
+      i + 1 <= index
         ? undefined
         : window.setTimeout(
             () => {
-              played.current = Math.max(played.current, i + 1);
               setIndex((previous) => Math.max(previous, i + 1));
               if (!muted) reward(pitch + i + 1, true);
             },
@@ -48,33 +44,24 @@ export function useScore(
   const done = position >= steps.length - 1;
   const chips = done ? (score?.finalChips ?? 0) : current.runningChips;
   const mult = done ? (score?.finalMult ?? 1) : current.runningMult;
-  const detail = steps
-    .slice(0, position + 1)
-    .map((s) =>
-      s.chipsDelta
-        ? (s.kind === 'base' ? '' : '+') +
-          s.chipsDelta +
-          (s.kind === 'enhancement'
-            ? ' Foil'
-            : s.kind === 'interval'
-              ? ' interval'
-              : s.kind === 'joker'
-                ? ' Scholar'
-                : '')
-        : null,
-    )
-    .filter(Boolean)
-    .join(' ');
+  const bossBonus = steps.find((step) => step.source === 'boss_twist:no_hints_bonus');
   return {
     chips,
     mult,
     done,
     current,
-    bonus: steps.slice(0, position + 1).some((s) => s.source === 'boss_twist:no_hints_bonus'),
+    bossBonus: bossBonus?.multDelta,
     caption: score?.safetyNetTriggered
-      ? 'Safety Net · Combo saved'
+      ? tr('Safety Net · Combo saved')
       : score?.correct
-        ? detail + ' Chips × ' + mult + (done ? ' = ' + score.totalScore : '')
+        ? chips +
+          ' ' +
+          tr('Chips ×') +
+          ' ' +
+          mult +
+          ' ' +
+          tr('Mult') +
+          (done ? ' = ' + score.totalScore : '')
         : '',
   };
 }
@@ -98,82 +85,82 @@ export function ScoreHud({
   busy: boolean;
 }) {
   const { index, total } = cardProgress(run, skipped);
-  const boss = run.blindType === 'boss';
-  const hp = Math.max(0, run.targetScore - run.currentScore);
   const plan = run.blinds![run.blindIndex];
   return (
-    <>
+    <div className="scoreboard">
       <header className="row game-head">
-        <button className="icon" aria-label="Pause run" disabled={busy} onClick={leave}>
+        <button
+          className="icon"
+          aria-label={run.practiceMode ? tr('Exit practice') : tr('Pause run')}
+          disabled={busy}
+          onClick={leave}
+        >
           <Icon name="close" size={16} />
         </button>
-        {boss ? (
-          <Crest won={!hp} />
-        ) : (
-          <Chip
-            symbol={
-              ultimate || run.blindType === 'boss'
-                ? 'skull'
-                : run.blindType === 'big'
-                  ? 'diamond'
-                  : 'spade'
-            }
-          />
-        )}
-        <h2>{ultimate ? 'ULTIMATE BOSS' : plan.label.toUpperCase()}</h2>
-        <b
-          className={
-            'combo flex items-center ' +
-            (run.combo >= 5 ? 'blaze' : run.combo >= 3 ? 'hot' : 'gold')
+        <Chip
+          symbol={
+            ultimate || run.blindType === 'boss'
+              ? 'skull'
+              : run.blindType === 'big'
+                ? 'diamond'
+                : 'spade'
           }
-        >
-          <Icon name="flame" size={16} />×{run.combo}
+        />
+        <h2>
+          {ultimate && !run.practiceMode ? tr('ULTIMATE BOSS') : tr(plan.label).toUpperCase()}
+        </h2>
+        <b className="gold flex items-center">
+          <Sprite name="flame" />×{run.combo}
         </b>
-        <b className="gold">${run.gold}</b>
-        <button className="badge" aria-label={'Speed: ' + speed} onClick={toggle}>
-          {{ normal: '1×', fast: '2×', instant: 'Instant' }[speed]}
+        {!run.practiceMode && <b className="gold">${run.gold}</b>}
+        <button className="badge" aria-label={tr('Speed:') + ' ' + tr(speed)} onClick={toggle}>
+          {{ normal: '1×', fast: '2×', instant: tr('Instant') }[speed]}
           <Icon name="speed" size={14} />
         </button>
       </header>
-      <section className={'panel hud' + (boss ? ' boss-hud' : '')}>
-        {boss && (
-          <div className="hp">
-            <small>
-              HP {hp}/{run.targetScore}
-            </small>
-            <progress aria-label="Boss health" value={hp} max={run.targetScore} />
-            {ultimate && <small>No hint +2M</small>}
-          </div>
-        )}
+      <section className="panel hud">
         <div className="row">
           <div className="grow">
-            <small>TARGET {run.targetScore}</small>
+            <small>
+              {tr('TARGET')} {run.targetScore}
+            </small>
             <h1>{run.currentScore}</h1>
           </div>
-          {run.blindCleared && <b className="stamp">CLEARED</b>}
+          {run.blindCleared && <b className="stamp">{tr('CLEARED')}</b>}
           <div className="counter">
-            {view.chips > 0 && <i key={'chip' + view.chips} aria-hidden="true" className="fly" />}
-            <b key={view.chips}>{view.chips}</b>CHIPS
+            <b key={view.chips}>{view.chips}</b>
+            {tr('CHIPS')}
           </div>
           ×
           <div className="counter mult">
-            <b key={view.mult}>{view.mult}</b>MULT
+            <b key={view.mult}>{view.mult}</b>
+            {tr('MULT')}
           </div>
         </div>
-        {!boss && (
-          <progress aria-label="Blind score" value={run.currentScore} max={run.targetScore} />
-        )}
+        <progress aria-label={tr('Blind score')} value={run.currentScore} max={run.targetScore} />
       </section>
-      <MiniJokers run={run} lit={view.current?.source} />
+      {ultimate && run.bossTwist === 'no_hints_bonus' && (
+        <small className="twist">
+          {view.bossBonus
+            ? tr('✦ No hint bonus · +') + view.bossBonus + ' ' + tr('Mult')
+            : tr('No hint · +2 Mult on a correct answer')}
+        </small>
+      )}
+      {run.practiceMode ? (
+        <small className="practice-note">{tr('Practice · No XP or schedule changes')}</small>
+      ) : (
+        <MiniJokers run={run} lit={view.current?.source} />
+      )}
       <div className="row queue-line">
         <small>
-          {run.phase === 'overtime' ? 'Overtime' : 'Card'} {index} / {total}
+          {run.phase === 'overtime' ? tr('Overtime') : tr('Card')} {index} / {total}
         </small>
-        <progress value={index} max={total} aria-label="Card progress" />
+        <progress value={index} max={total} aria-label={tr('Card progress')} />
         <small>
-          Blind {run.blindIndex + 1}/{run.blinds!.length}
+          {tr('Blind')} {run.blindIndex + 1}/{run.blinds!.length}
         </small>
       </div>
-    </>
+      <KeyboardGuide practice={!!run.practiceMode} />
+    </div>
   );
 }

@@ -149,3 +149,66 @@
 .ultimate-battle .game-head h2 {
   color: var(--gold);
 }
+.oral span {
+  display: block;
+  color: #bcf7ff;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.twist {
+  color: #ffdc85;
+  text-align: center;
+}
+.ultimate-battle .slots:not(:has(.mini)) {
+  display: none;
+}
+.paper .edition {
+  color: #744503;
+  font-weight: bold;
+}
+.paper.shiny {
+  box-shadow:
+    0 3px #c89e64,
+    3px 8px #f2daae,
+    0 0 20px #af88ff94;
+}
+.paper.shiny:not(.foil) {
+  background:
+    linear-gradient(var(--paper), var(--paper)) padding-box,
+    linear-gradient(125deg, #85e2ff, #eaabff, #ffe582) border-box;
+}
+.shiny .edition {
+  color: #753a92;
+}
+.shiny-label,
+.shiny-reward {
+  color: #ffe19b;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-inline: 7px;
+}
+.shiny-reward {
+  color: #fff6c1;
+  text-shadow: 0 0 8px #fb90d4a8;
+}
+.discovered::after,
+.foil.won::after {
+  content: '✦';
+  position: absolute;
+  color: white;
+  text-shadow: 0 0 9px #ffdc6b;
+  right: 12px;
+  top: -21px;
+  font-size: 32px;
+  animation: twinkle var(--speed) ease-out;
+  pointer-events: none;
+}
+@keyframes twinkle {
+  from {
+    transform: rotate(-45deg) scale(0.25);
+  }
+  60% {
+    transform: rotate(0) scale(1.45);
+  }
+}

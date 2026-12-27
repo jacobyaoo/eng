@@ -5,20 +5,22 @@ import type {
   QueueItem,
   QueueOptions,
   ReviewMode,
+  RecordAnswerResult,
+  RunReport,
   RunState,
   ScoreBreakdown,
   TodayQueueResult,
 } from '../../types';
-import { db, type WordDungeonDB } from '../../db/database';
-import { getLogicalDay, isRunStateStale } from '../date';
+import { db, ensureProfile, type WordDungeonDB } from '../../db/database';
+import { addLogicalDays, getLogicalDay, isRunStateStale } from '../date';
 import { createLearningEngine } from '../engine';
 import { getAllowedModes, getMasteryLevel } from '../mastery';
 import { enqueueDelayedNewWord, popNextQueueItem } from '../scheduler';
-import { splitQueueIntoBlinds } from './blinds';
+import { ACTIVE_RUN_ID, createRunFromBlinds, planBlinds } from './planning';
 import { evaluateHandScore } from './scoring';
 import { createShopState, type ShopFilterContext } from './shop';
 
-export const ACTIVE_RUN_ID = 'active';
+export { ACTIVE_RUN_ID, planBlinds };
 
 export interface SettledRunSummary {
   logicalDay: string;
@@ -91,67 +93,10 @@ export function createInitialRunState(
   queueResult: TodayQueueResult,
   options: { seed?: string; ante?: number } = {},
 ): RunState {
-  const blinds = splitQueueIntoBlinds(queueResult.batchQueue);
-  const firstBlind = blinds[0] ?? null;
-  const seed = options.seed ?? `${queueResult.logicalDay}-${Math.random().toString(36).slice(2, 8)}`;
-
-  if (!firstBlind) {
-    return {
-      id: ACTIVE_RUN_ID,
-      seed,
-      logicalDay: queueResult.logicalDay,
-      ante: options.ante ?? 1,
-      blindIndex: 0,
-      blindType: 'quick',
-      targetScore: 0,
-      currentScore: 0,
-      handsRemaining: 0,
-      gold: 0,
-      jokers: [],
-      batchQueue: [],
-      delayedNewQueue: [],
-      marked: [],
-      combo: 0,
-      bestCombo: 0,
-      activeTagFilter: queueResult.activeTagFilter,
-      phase: 'completed',
-      blinds: [],
-      safetyNetUsedInBlind: false,
-      overtimeActive: false,
-      blindCleared: true,
-      shop: null,
-      totalScore: 0,
-      wordsAnswered: 0,
-    };
-  }
-
-  return {
-    id: ACTIVE_RUN_ID,
-    seed,
-    logicalDay: queueResult.logicalDay,
-    ante: options.ante ?? 1,
-    blindIndex: 0,
-    blindType: firstBlind.blindType,
-    targetScore: firstBlind.targetScore,
-    currentScore: 0,
-    handsRemaining: firstBlind.items.length,
-    gold: 0,
-    jokers: [],
-    batchQueue: [...firstBlind.items],
-    delayedNewQueue: [],
-    marked: [],
-    combo: 0,
-    bestCombo: 0,
+  return createRunFromBlinds(queueResult.logicalDay, planBlinds(queueResult), {
+    ...options,
     activeTagFilter: queueResult.activeTagFilter,
-    phase: 'playing',
-    blinds,
-    safetyNetUsedInBlind: false,
-    overtimeActive: false,
-    blindCleared: false,
-    shop: null,
-    totalScore: 0,
-    wordsAnswered: 0,
-  };
+  });
 }
 
 export interface ApplyHandInput {
@@ -165,6 +110,7 @@ export interface ApplyHandInput {
   /** Optional unlocked modes for generating shop offers if this hand finishes the blind. */
   unlockedModes?: ReadonlySet<ReviewMode> | ReadonlyArray<ReviewMode>;
   rng?: () => number;
+  result?: Pick<RecordAnswerResult, 'xpEarned' | 'masteryAfter' | 'masteryBefore' | 'becameShiny'>;
 }
 
 export interface ApplyHandResult {
@@ -191,6 +137,23 @@ export function popNextRunItem(runState: RunState): {
       delayedNewQueue: popped.delayedNewQueue,
       handsRemaining: popped.batchQueue.length + popped.delayedNewQueue.length,
     },
+  };
+}
+
+function updateReport({ runState, item, result, correct, usedHint }: ApplyHandInput): RunReport | undefined {
+  // Never inflate accuracy or XP by replaying the overtime wave.
+  if (runState.phase === 'overtime') return runState.report;
+  const report: RunReport = runState.report ?? {
+    answered: 0, correct: 0, hinted: 0, xp: 0, misses: [], newCrowns: 0, newShinies: 0,
+  };
+  return {
+    answered: report.answered + 1,
+    correct: report.correct + Number(correct),
+    hinted: report.hinted + Number(!!usedHint),
+    xp: report.xp + (result?.xpEarned ?? 0),
+    misses: correct ? report.misses : [...report.misses, item],
+    newCrowns: report.newCrowns + Number(result?.masteryAfter === 'Crown' && result.masteryBefore !== 'Crown'),
+    newShinies: report.newShinies + Number(!!result?.becameShiny),
   };
 }
 
@@ -287,7 +250,11 @@ export function applyHandToRunState(input: ApplyHandInput): ApplyHandResult {
   let goldEarned = 0;
   let nextShop = runState.shop ?? null;
 
-  if (blindFinished) {
+  if (blindFinished && runState.practiceMode) {
+    // A practice round always ends after its last card, regardless of score.
+    nextPhase = 'completed';
+    nextShop = null;
+  } else if (blindFinished) {
     const plan = getCurrentBlindPlan(runState);
     const blinds = runState.blinds ?? [];
     const hasNextBlind = runState.blindIndex + 1 < blinds.length;
@@ -322,6 +289,7 @@ export function applyHandToRunState(input: ApplyHandInput): ApplyHandResult {
     currentScore: nextCurrentScore,
     totalScore: nextTotalScore,
     wordsAnswered: nextWordsAnswered,
+    report: updateReport(input),
     handsRemaining: remainingInBlind,
     combo: nextCombo,
     bestCombo: nextBestCombo,
@@ -501,8 +469,22 @@ export function createRunManager(database: WordDungeonDB = db): RunManager {
   const engine = createLearningEngine(database);
 
   async function saveRunState(runState: RunState): Promise<RunState> {
+    if (runState.practiceMode) throw new Error('Practice cannot replace a daily run.');
     const withId: RunState = { ...runState, id: ACTIVE_RUN_ID };
-    await database.runState.put(withId);
+    if (runState.isUltimateBoss && runState.phase === 'completed' &&
+        runState.blindCleared && runState.wordsAnswered && runState.blinds?.length) {
+      // Award the badge in the same write as the final hand, even if the user
+      // closes the tab before viewing the result screen.
+      await database.transaction('rw', database.runState, database.profile, async () => {
+        const profile = await ensureProfile(database);
+        if (addLogicalDays(profile.examDate, -1) === runState.logicalDay) {
+          await database.profile.update(profile.id, { bossClearedDay: runState.logicalDay });
+        }
+        await database.runState.put(withId);
+      });
+    } else {
+      await database.runState.put(withId);
+    }
     return withId;
   }
 
