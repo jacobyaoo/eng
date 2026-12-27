@@ -1,3 +1,4 @@
+import { hasCloze } from './questions';
 import {
   createEmptyCard,
   fsrs,
@@ -146,7 +147,7 @@ export function pickDefaultModeForCard(card: Card, word?: Word): QuestionMode {
     return 'preview';
   }
   // Prefer highest unlocked mode that the word supports
-  if (allowed.includes('cloze') && word?.clozeSentence && word?.clozeAnswer) {
+  if (allowed.includes('cloze') && word && hasCloze(word)) {
     return 'cloze';
   }
   if (allowed.includes('dictation')) {

@@ -1,3 +1,6 @@
+import { AnswerReview, SpellingReview, nextReviewText } from '../components/AnswerReview';
+import { useStudyKeys } from '../components/useStudyKeys';
+import { spellingHint } from '../core/spellingFeedback';
 import { RunResult } from '../components/RunResult';
 import { useEffect, useRef, useState } from 'react';
 import { isRunStateStale } from '../core/engine';
@@ -201,6 +204,12 @@ function Turn({
   const [feedback, setFeedback] = useState<Feedback>();
   const custom = settings.customKeyboardFallback;
   const input = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
+  useEffect(() => {
+    if (!custom && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [custom]);
   useEffect(() => {
     if (custom && input.current) input.current.scrollLeft = input.current.scrollWidth;
   }, [answer, custom]);
@@ -213,7 +222,6 @@ function Turn({
   const speed = settings.animationSpeed;
   const view = useScore(feedback?.hand.scoreBreakdown, speed, muted, settled?.combo ?? 0);
   const card = cards.get(word.id);
-  const [interval] = useState(() => card?.fsrs.scheduled_days ?? 0);
   const level = feedback?.result?.masteryAfter ?? library.mastery.get(word.id) ?? 'Egg';
   const enhancement = feedback?.hand.scoreBreakdown.enhancement ?? resolveCardEnhancement(card);
   const foil = enhancement !== 'none';
@@ -281,6 +289,19 @@ function Turn({
       setBusy(false);
     }
   }
+  const next = feedback ? () => advance(feedback.hand.runState) : undefined;
+  const revealHint = !feedback && !hint && mode !== 'preview' ? () => setHint(true) : undefined;
+  useStudyKeys({
+    busy,
+    question: q,
+    input,
+    next,
+    submit,
+    leave,
+    hint: revealHint,
+    listen: showWord || (mode === 'dictation' && !silent) ? listen : undefined,
+  });
+  const due = feedback?.result?.fsrsRecorded ? nextReviewText(feedback.result.card, day) : '';
   const label = word.headword.length > 13 ? 'long' : word.headword.length > 9 ? 'medium' : '';
   return (
     <>
@@ -325,7 +346,12 @@ function Turn({
               </button>
             )}
             <b>{pos}</b>
-            <p className="meaning">{meaning(word)}</p>
+            <p className="meaning">
+              {meaning(word) || word.enDef || 'Listen and type what you hear.'}
+            </p>
+            {q.fallbackFrom === 'mcq' && (
+              <small>Spelling · Not enough distinct meanings for a choice</small>
+            )}
           </>
         )}
         {q.mode === 'cloze' && (
@@ -351,9 +377,21 @@ function Turn({
             )}
           </div>
         )}
-        {audioFailed && <p role="alert">Audio unavailable. Use the meaning instead.</p>}
+        {hint && !feedback && (q.mode === 'dictation' || q.mode === 'cloze') && (
+          <div className="spelling-hint">
+            {q.mode === 'cloze' && <small>{meaning(word) || word.enDef}</small>}
+            <b>{spellingHint(q.mode === 'cloze' ? q.answer : word.headword)}</b>
+          </div>
+        )}
+        {audioFailed && (
+          <p role="alert">
+            Audio unavailable. {meaning(word) ? 'Use the meaning instead.' : 'Try a hint.'}
+          </p>
+        )}
         {(showWord || feedback) && (
-          <div className="ornament">{feedback ? level + ' · ' + interval + 'd interval' : '✦'}</div>
+          <div className="ornament">
+            {feedback ? level + (due ? ' · ' + due : ' · Practice') : '✦'}
+          </div>
         )}
       </article>
       {failure && <p role="alert">{failure}</p>}
@@ -381,6 +419,7 @@ function Turn({
               return (
                 <button
                   key={opt.wordId}
+                  aria-keyshortcuts={'ABCD'[i] + ' ' + (i + 1)}
                   disabled={!!feedback || busy}
                   className={status}
                   onClick={() => submit(opt.wordId)}
@@ -427,6 +466,19 @@ function Turn({
               aria-label="Spelling"
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  (e.repeat || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+                )
+                  e.preventDefault();
+              }}
               readOnly={custom}
               inputMode={custom ? 'none' : 'text'}
               autoComplete="off"
@@ -441,6 +493,10 @@ function Turn({
             </button>
           </form>
           <div className="row switches">
+            <button className="spell-help" disabled={hint || busy} onClick={revealHint}>
+              <Icon name="hint" size={16} />
+              {hint ? 'Hint used' : 'Hint'}
+            </button>
             {q.mode === 'dictation' && (
               <button
                 aria-pressed={silent}
@@ -449,16 +505,19 @@ function Turn({
                   configure({ audioFallbackMode: !silent });
                 }}
               >
-                {silent ? 'Enable audio' : 'Audio issue? Mute audio mode'}
+                {silent ? 'Enable audio' : 'Mute audio'}
               </button>
             )}
+            <button className="give-up" disabled={busy} onClick={() => submit('')}>
+              I don’t know
+            </button>
             <button onClick={() => configure({ customKeyboardFallback: !custom })}>
               {custom ? 'System keys' : 'A–Z keys'}
             </button>
           </div>
           {custom && (
             <div className="keyboard">
-              {['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row) => (
+              {['qwertyuiop', 'asdfghjkl', "zxcvbnm'-"].map((row) => (
                 <div key={row}>
                   {[...row].map((key) => (
                     <button key={key} onClick={() => setAnswer((a) => a + key)}>
@@ -488,9 +547,14 @@ function Turn({
             {feedback.result?.fsrsRecorded ? `　+${feedback.result.xpEarned} XP` : ' · Practice'}
             {feedback.result?.rating === 2 ? ' · Hard' : ''}
           </b>
-          {view.caption && <small className="score-caption">{view.caption}</small>}
-          {!feedback.correct && q.mode !== 'mcq' && <p>Your answer: {answer}</p>}
-          <button className="primary next" onClick={() => advance(feedback.hand.runState)}>
+          <AnswerReview {...{ feedback, word }} caption={view.caption} hinted={hint} />
+          {!feedback.correct && answer && (q.mode === 'dictation' || q.mode === 'cloze') && (
+            <SpellingReview
+              typed={answer}
+              expected={q.mode === 'cloze' ? q.answer : word.headword}
+            />
+          )}
+          <button className="primary next" onClick={next} aria-keyshortcuts="Enter">
             {settled?.phase === 'shop'
               ? 'ENTER SHOP'
               : settled?.phase === 'completed'

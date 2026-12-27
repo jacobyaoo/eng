@@ -1,3 +1,4 @@
+import { KeyboardGuide } from './AnswerReview';
 import { useEffect, useState, useRef } from 'react';
 import { reward } from '../audio';
 import type { AnimationSpeed, RunState, ScoreBreakdown } from '../types';
@@ -42,23 +43,6 @@ export function useScore(
   const done = position >= steps.length - 1;
   const chips = done ? (score?.finalChips ?? 0) : current.runningChips;
   const mult = done ? (score?.finalMult ?? 1) : current.runningMult;
-  const detail = steps
-    .slice(0, position + 1)
-    .map((s) =>
-      s.chipsDelta
-        ? (s.kind === 'base' ? '' : '+') +
-          s.chipsDelta +
-          (s.kind === 'enhancement'
-            ? ' Foil'
-            : s.kind === 'interval'
-              ? ' interval'
-              : s.kind === 'joker'
-                ? ' Scholar'
-                : '')
-        : null,
-    )
-    .filter(Boolean)
-    .join(' ');
   const bossBonus = steps.find((step) => step.source === 'boss_twist:no_hints_bonus');
   return {
     chips,
@@ -69,7 +53,7 @@ export function useScore(
     caption: score?.safetyNetTriggered
       ? 'Safety Net · Combo saved'
       : score?.correct
-        ? detail + ' Chips × ' + mult + (done ? ' = ' + score.totalScore : '')
+        ? chips + ' Chips × ' + mult + ' Mult' + (done ? ' = ' + score.totalScore : '')
         : '',
   };
 }
@@ -162,6 +146,7 @@ export function ScoreHud({
           Blind {run.blindIndex + 1}/{run.blinds!.length}
         </small>
       </div>
+      <KeyboardGuide practice={!!run.practiceMode} />
     </div>
   );
 }

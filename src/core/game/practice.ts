@@ -1,3 +1,4 @@
+import { hasCloze } from '../questions';
 import { getLogicalDay } from '../date';
 import { createInitialCard, pickDefaultModeForCard, compareCardWeakness } from '../scheduler';
 import { isCardUnlearned } from '../countdown';
@@ -18,7 +19,7 @@ export interface PracticeOptions {
 
 export function canPractise(word: Word, card: Card | undefined, mode: PracticeMode) {
   if (card?.knownSkipped) return false;
-  if (mode === 'cloze') return !!(word.clozeSentence && word.clozeAnswer);
+  if (mode === 'cloze') return hasCloze(word);
   return true;
 }
 

@@ -1,0 +1,199 @@
+.game .battle .score-caption {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 8px;
+  margin-block: -10px;
+}
+.score-caption span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--gold);
+}
+.score-caption:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.spelling-review {
+  display: grid;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #100e25b3;
+  gap: 6px;
+  text-align: left;
+  border: 1px solid #463c63;
+}
+.spelling-review > div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 5px;
+  align-items: baseline;
+}
+.spelling-review small {
+  color: #c5c1e0;
+}
+.spelling-review span {
+  font:
+    600 16px/1.4 ui-monospace,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  color: #fff6ec;
+}
+.spelling-review del {
+  color: #ffaca6;
+  background: #682c41;
+  border-radius: 3px;
+}
+.spelling-review ins {
+  color: #8fffd7;
+  background: #174940;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+}
+.spelling-hint {
+  max-width: 100%;
+}
+.spelling-hint b {
+  font:
+    700 20px/1.2 ui-monospace,
+    monospace;
+  color: #713c18;
+  letter-spacing: 1px;
+  overflow-wrap: anywhere;
+}
+.spelling-hint small {
+  margin-bottom: 4px;
+}
+.answer-word b {
+  font:
+    bold 28px Georgia,
+    serif;
+}
+.answer-word p {
+  font-size: 15px;
+  margin-top: 5px;
+}
+.answer-word blockquote {
+  font:
+    italic 17px/1.5 Georgia,
+    serif;
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 3px solid #a68bd9;
+}
+.answer-steps {
+  padding: 15px;
+  display: grid;
+  gap: 12px;
+  background: #131128b5;
+  border-radius: 12px;
+  border: 1px solid #463662;
+}
+.sheet .answer-steps h2 {
+  color: var(--gold);
+}
+.answer-steps > div {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+}
+.answer-steps > div b {
+  color: #89d5fc;
+  white-space: nowrap;
+}
+.answer-schedule {
+  display: grid;
+  gap: 11px;
+}
+.answer-schedule .row span {
+  color: #acedd0;
+}
+.battle .switches .spell-help {
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.battle .switches {
+  gap: 6px;
+  justify-content: space-between;
+}
+.battle .switches button {
+  min-width: 0;
+}
+.battle .choices button:last-child:nth-child(3) {
+  grid-column: 1/-1;
+}
+.battle .paper p[role='alert'] {
+  color: #a5392b;
+}
+.shortcut-guide {
+  display: none;
+}
+@media (min-width: 880px) {
+  .scoreboard .shortcut-guide {
+    display: flex;
+    gap: 7px;
+    justify-content: center;
+    align-items: center;
+    color: #baafd6;
+    font-weight: 600;
+    font-size: 13px;
+    margin-block: -7px;
+  }
+  .shortcut-guide:hover {
+    color: var(--gold);
+  }
+  .game .battle .score-caption {
+    font-size: 15px;
+  }
+}
+.key-guide {
+  display: grid;
+  gap: 12px;
+}
+.key-guide kbd {
+  padding: 3px 8px;
+  border: 1px solid #755d98;
+  background: #41375f;
+  box-shadow: 0 2px #0e0b23;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+@media (max-width: 365px) {
+  .battle .switches button {
+    font-size: 12px;
+  }
+  .battle .switches svg {
+    display: none;
+  }
+  .game .battle .score-caption {
+    font-size: 12px;
+  }
+  .spelling-review > div {
+    grid-template-columns: 78px minmax(0, 1fr);
+  }
+  .spelling-review {
+    padding-inline: 10px;
+  }
+}
+@container (height < 720px) {
+  .battle:has(.spelling-review) .slots,
+  .battle:has(.spelling-review) .practice-note {
+    display: none;
+  }
+  .game .battle:has(.spelling-review) .paper {
+    min-height: 0;
+    padding-block: 10px 12px;
+    gap: 5px;
+  }
+  .battle:has(.spelling-review) .face {
+    padding: 0;
+  }
+}
