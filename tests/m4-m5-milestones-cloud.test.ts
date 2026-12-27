@@ -329,4 +329,26 @@ describe('M4 Cloud Sync Adapters: GitHub Gist & Cloudflare KV roundtrip', () => 
     expect(merged.cards.find((c) => c.wordId === 'w1_remote_1')?.shiny).toBe(true);
     expect(merged.reviews.find((r) => r.id === 'rev_banana')?.wordId).toBe('w1_remote_1');
   });
+
+  it('preserves bossClearedDay and starred cards when merging equal-progress payloads', async () => {
+    const dbLocal = makeTestDb('star_local');
+    const dbRemote = makeTestDb('star_remote');
+    const now = new Date('2026-12-26T10:00:00+08:00');
+    await ensureProfile(dbLocal);
+    await ensureProfile(dbRemote);
+    await dbRemote.profile.update('default', { bossClearedDay: '2027-04-08' });
+
+    await dbLocal.words.put(makeWord('w1', 1));
+    await dbLocal.cards.put(createInitialCard('w1', now));
+
+    await dbRemote.words.put(makeWord('w1', 1));
+    await dbRemote.cards.put({ ...createInitialCard('w1', now), starred: true });
+
+    const { payload: localPayload } = await createBackupPayload(dbLocal, now);
+    const { payload: remotePayload } = await createBackupPayload(dbRemote, now);
+    const merged = mergeBackupPayloads(localPayload, remotePayload, now);
+
+    expect(merged.profile.bossClearedDay).toBe('2027-04-08');
+    expect(merged.cards.find((c) => c.wordId === 'w1')?.starred).toBe(true);
+  });
 });

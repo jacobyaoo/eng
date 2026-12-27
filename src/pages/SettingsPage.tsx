@@ -49,6 +49,14 @@ export default function SettingsPage({
     setProfile({ ...p, settings: { ...prefs, ...patch } });
   }
   async function save() {
+    if (p.paper4Start > p.paper4End) {
+      setMessage(tr('Paper 4 end date must be on or after Paper 4 start date.'));
+      return;
+    }
+    if (p.sprintStart > p.examDate) {
+      setMessage(tr('Exam date must be on or after Sprint start date.'));
+      return;
+    }
     setBusy(true);
     try {
       await savePreferences(p);
@@ -222,6 +230,13 @@ export default function SettingsPage({
               <input
                 required
                 type="date"
+                min={
+                  k === 'paper4End'
+                    ? p.paper4Start
+                    : k === 'examDate'
+                      ? p.sprintStart
+                      : undefined
+                }
                 max={
                   k === 'paper4Start'
                     ? p.paper4End

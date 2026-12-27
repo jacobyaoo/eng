@@ -306,6 +306,8 @@ export function mergeProfileForSync(localRaw: Profile, remoteRaw: Profile): Prof
     freezeCards: Math.max(local.freezeCards, remote.freezeCards),
     lastCompletedDay: pickLaterDay(local.lastCompletedDay, remote.lastCompletedDay),
     lastBackupDay: pickLaterDay(local.lastBackupDay, remote.lastBackupDay),
+    bossClearedDay:
+      pickLaterDay(local.bossClearedDay ?? null, remote.bossClearedDay ?? null) ?? undefined,
     bestCombo: Math.max(local.bestCombo ?? 0, remote.bestCombo ?? 0),
     ultimateBossClears: Math.max(local.ultimateBossClears ?? 0, remote.ultimateBossClears ?? 0),
     unlockedJokers,
@@ -436,6 +438,7 @@ function mergeCardsForSync(
       knownSkipped: sameProgress
         ? lc.knownSkipped === true || rc.knownSkipped === true
         : base.knownSkipped,
+      starred: sameProgress ? lc.starred === true || rc.starred === true : base.starred,
       shiny: lc.shiny === true || rc.shiny === true,
       rarity,
     });

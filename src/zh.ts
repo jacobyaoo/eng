@@ -573,4 +573,7 @@ export const messages: Readonly<Record<string, string>> = {
   'CLOZE Base': '填空基础分',
   'DICTATION Base': '听写基础分',
   'Safety Net: Combo Preserved': '安全网：保留连击',
+  'Paper 4 end date must be on or after Paper 4 start date.':
+    'Paper 4 结束日期不能早于开始日期。',
+  'Exam date must be on or after Sprint start date.': '考试日期不能早于冲刺开始日期。',
 };
