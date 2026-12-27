@@ -334,15 +334,23 @@ function mergeWordsForSync(
 
   for (const rw of remoteWords) {
     const key = normalizeHeadwordKey(rw.headword);
-    const matchedId = (key ? idByHeadword.get(key) : undefined) ?? (byId.has(rw.id) ? rw.id : undefined);
+    const matchedId = key ? idByHeadword.get(key) : undefined;
     const lw = matchedId ? byId.get(matchedId) : undefined;
 
     if (!lw) {
-      byId.set(rw.id, { ...rw });
-      if (key) {
-        idByHeadword.set(key, rw.id);
+      let targetId = rw.id;
+      if (byId.has(targetId)) {
+        let suffix = 1;
+        while (byId.has(`${rw.id}_remote_${suffix}`)) {
+          suffix += 1;
+        }
+        targetId = `${rw.id}_remote_${suffix}`;
       }
-      remoteIdMap.set(rw.id, rw.id);
+      byId.set(targetId, targetId === rw.id ? { ...rw } : { ...rw, id: targetId });
+      if (key) {
+        idByHeadword.set(key, targetId);
+      }
+      remoteIdMap.set(rw.id, targetId);
       continue;
     }
 

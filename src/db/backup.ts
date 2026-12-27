@@ -1,5 +1,6 @@
 import {
   DEFAULT_PROFILE,
+  DEFAULT_PROFILE_ID,
   type Card,
   type CloudBackupProvider,
   type Profile,
@@ -309,6 +310,12 @@ function hydrateCardDates(card: Card): Card {
   };
 }
 
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function normalizeExamDay(value: unknown, fallback: string): string {
+  return typeof value === 'string' && ISO_DAY_RE.test(value) ? value : fallback;
+}
+
 export function normalizeImportedProfile(raw: Partial<Profile>): Profile {
   const rawAchievements = raw.achievements ?? {};
   const achievements: NonNullable<Profile['achievements']> = {};
@@ -330,6 +337,11 @@ export function normalizeImportedProfile(raw: Partial<Profile>): Profile {
   return {
     ...DEFAULT_PROFILE,
     ...raw,
+    id: DEFAULT_PROFILE_ID,
+    paper4Start: normalizeExamDay(raw.paper4Start, DEFAULT_PROFILE.paper4Start),
+    paper4End: normalizeExamDay(raw.paper4End, DEFAULT_PROFILE.paper4End),
+    sprintStart: normalizeExamDay(raw.sprintStart, DEFAULT_PROFILE.sprintStart),
+    examDate: normalizeExamDay(raw.examDate, DEFAULT_PROFILE.examDate),
     cloudBackup: raw.cloudBackup
       ? { ...raw.cloudBackup }
       : DEFAULT_PROFILE.cloudBackup

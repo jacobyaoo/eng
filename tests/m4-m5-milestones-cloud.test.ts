@@ -2,10 +2,11 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyCard, State } from 'ts-fsrs';
 import { createDatabase, ensureProfile, type WordDungeonDB } from '../src/db/database';
-import { syncBackupToCloud } from '../src/db/backup';
+import { createBackupPayload, syncBackupToCloud } from '../src/db/backup';
 import {
   createCloudflareKvAdapter,
   createGitHubGistAdapter,
+  mergeBackupPayloads,
   restoreBackupFromCloud,
 } from '../src/db/cloudSync';
 import { createInitialCard } from '../src/core/scheduler';
@@ -279,5 +280,53 @@ describe('M4 Cloud Sync Adapters: GitHub Gist & Cloudflare KV roundtrip', () => 
     expect(restored.restored).toBe(true);
     expect(restored.wordsCount).toBe(1);
     expect((await db2.words.get('kv1'))?.headword).toBe('word_kv1');
+  });
+
+  it('does not merge unrelated words when remote collides on local Word.id', async () => {
+    const dbLocal = makeTestDb('collide_local');
+    const dbRemote = makeTestDb('collide_remote');
+    const now = new Date('2026-12-26T10:00:00+08:00');
+    await ensureProfile(dbLocal);
+    await ensureProfile(dbRemote);
+
+    await dbLocal.words.put({
+      ...makeWord('w1', 1),
+      headword: 'apple',
+      senses: [{ pos: 'n.', zh: '苹果' }],
+      zh: 'n. 苹果',
+    });
+    await dbLocal.cards.put(createInitialCard('w1', now));
+
+    await dbRemote.words.put({
+      ...makeWord('w1', 2),
+      headword: 'banana',
+      senses: [{ pos: 'n.', zh: '香蕉' }],
+      zh: 'n. 香蕉',
+    });
+    await dbRemote.cards.put({ ...createInitialCard('w1', now), shiny: true });
+    await dbRemote.reviews.put({
+      id: 'rev_banana',
+      wordId: 'w1',
+      ts: now.getTime(),
+      rating: 3,
+      mode: 'mcq',
+      responseMs: 800,
+    });
+
+    const { payload: localPayload } = await createBackupPayload(dbLocal, now);
+    const { payload: remotePayload } = await createBackupPayload(dbRemote, now);
+    const merged = mergeBackupPayloads(localPayload, remotePayload, now);
+
+    expect(merged.words).toHaveLength(2);
+    const apple = merged.words.find((w) => w.headword === 'apple');
+    const banana = merged.words.find((w) => w.headword === 'banana');
+    expect(apple?.id).toBe('w1');
+    expect(apple?.senses.map((s) => s.zh)).toEqual(['苹果']);
+    expect(banana?.id).toBe('w1_remote_1');
+    expect(banana?.senses.map((s) => s.zh)).toEqual(['香蕉']);
+
+    expect(merged.cards.find((c) => c.wordId === 'w1')?.shiny).toBeFalsy();
+    expect(merged.cards.find((c) => c.wordId === 'w1_remote_1')?.shiny).toBe(true);
+    expect(merged.reviews.find((r) => r.id === 'rev_banana')?.wordId).toBe('w1_remote_1');
   });
 });

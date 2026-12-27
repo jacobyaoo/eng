@@ -411,8 +411,8 @@ export async function backfillAchievementsFromHistory(
     'rw',
     [database.reviews, database.cards, database.profile, database.runState],
     async () => {
-      const [reviews, cards, profile, runStates] = await Promise.all([
-        database.reviews.toArray(),
+      const [totalReviews, cards, profile, runStates] = await Promise.all([
+        database.reviews.count(),
         database.cards.toArray(),
         ensureProfile(database),
         database.runState.toArray(),
@@ -420,7 +420,7 @@ export async function backfillAchievementsFromHistory(
 
       const activeRun = runStates[0] ?? null;
       const snapshot = computeAchievementSnapshot({
-        reviews,
+        totalReviews,
         cards,
         profile,
         runState: activeRun,
@@ -497,8 +497,8 @@ export async function recordAchievementProgress(
     'rw',
     [database.reviews, database.cards, database.profile, database.runState],
     async () => {
-      const [reviews, cards, profile, runStates] = await Promise.all([
-        database.reviews.toArray(),
+      const [totalReviews, cards, profile, runStates] = await Promise.all([
+        database.reviews.count(),
         database.cards.toArray(),
         ensureProfile(database),
         database.runState.toArray(),
@@ -533,7 +533,7 @@ export async function recordAchievementProgress(
       };
 
       const snapshot = computeAchievementSnapshot({
-        reviews,
+        totalReviews,
         cards,
         profile: updatedBase,
         runState: activeRun,

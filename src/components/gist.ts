@@ -63,9 +63,16 @@ export function gistAdapter(id: string, token: string): CloudBackupAdapter {
 export async function pullGist(adapter: CloudBackupAdapter) {
   const json = await adapter.download();
   if (!json) throw new SyncError('No word-dungeon.json in this Gist.');
-  const incoming: BackupPayload = JSON.parse(json);
   const invalid = new SyncError('Invalid or conflicting backup. Local data is unchanged.');
+  let incoming: BackupPayload;
+  try {
+    incoming = JSON.parse(json) as BackupPayload;
+  } catch {
+    throw invalid;
+  }
   if (
+    !incoming ||
+    typeof incoming !== 'object' ||
     incoming.version !== BACKUP_SCHEMA_VERSION ||
     !Array.isArray(incoming.words) ||
     !Array.isArray(incoming.cards) ||
@@ -127,13 +134,46 @@ export async function pullGist(adapter: CloudBackupAdapter) {
     )
       throw new SyncError('Finish your paused run before merging.');
 
-    // Reject conflicting word IDs that point to different headwords
-    const localHeadwordById = new Map(
-      payload.words.map((w) => [w.id, normalizeHeadwordKey(w.headword)]),
-    );
+    // Reject conflicting word IDs that point to different headwords and build wordId remap table
+    const localHeadwordById = new Map<string, string>();
+    const idByHeadword = new Map<string, string>();
+    for (const w of payload.words) {
+      const key = normalizeHeadwordKey(w.headword);
+      localHeadwordById.set(w.id, key);
+      if (key && !idByHeadword.has(key)) {
+        idByHeadword.set(key, w.id);
+      }
+    }
+    const incomingWordIdMap = new Map<string, string>();
     for (const w of incoming.words) {
+      const key = normalizeHeadwordKey(w.headword);
       const existingKey = localHeadwordById.get(w.id);
-      if (existingKey && existingKey !== normalizeHeadwordKey(w.headword)) throw invalid;
+      if (existingKey && existingKey !== key) throw invalid;
+      const matchedId = key ? idByHeadword.get(key) : undefined;
+      if (matchedId) {
+        incomingWordIdMap.set(w.id, matchedId);
+      } else {
+        if (key) idByHeadword.set(key, w.id);
+        incomingWordIdMap.set(w.id, w.id);
+      }
+    }
+
+    // Reject conflicting review IDs whose remapped wordId, timestamp, or rating disagree
+    const reviewsById = new Map(payload.reviews.map((r) => [r.id, r]));
+    for (const r of incoming.reviews) {
+      const mappedWordId = incomingWordIdMap.get(r.wordId) ?? r.wordId;
+      const existing = reviewsById.get(r.id);
+      if (existing) {
+        if (
+          existing.wordId !== mappedWordId ||
+          existing.ts !== r.ts ||
+          existing.rating !== r.rating
+        ) {
+          throw invalid;
+        }
+      } else {
+        reviewsById.set(r.id, { ...r, wordId: mappedWordId });
+      }
     }
 
     const merged = mergeBackupPayloads(payload, incoming);

@@ -15,11 +15,14 @@ import {
 import {
   exportBackup,
   importBackupJson,
+  normalizeImportedProfile,
   requestPersistentStorage,
   shouldRemindBackup,
   type BackupEnvironment,
 } from '../src/db/backup';
 import { createInitialCard } from '../src/core/scheduler';
+import { getExamMilestoneState } from '../src/core/game';
+import { DEFAULT_PROFILE, DEFAULT_PROFILE_ID } from '../src/types';
 
 const openDbs: WordDungeonDB[] = [];
 
@@ -202,5 +205,24 @@ describe('Case 12: backup.ts iOS 3-tier fallback, persistence, 7-day reminder & 
     expect(
       shouldRemindBackup({ lastBackupDay: '2026-12-19' }, new Date('2026-12-26T10:00:00+08:00')),
     ).toBe(true);
+  });
+
+  it('normalizes malformed exam dates and enforces DEFAULT_PROFILE_ID on imported profiles', () => {
+    const normalized = normalizeImportedProfile({
+      id: 'wrong-id',
+      paper4Start: '',
+      paper4End: '2027/03/26',
+      sprintStart: 'invalid',
+      examDate: '',
+    });
+
+    expect(normalized.id).toBe(DEFAULT_PROFILE_ID);
+    expect(normalized.paper4Start).toBe(DEFAULT_PROFILE.paper4Start);
+    expect(normalized.paper4End).toBe(DEFAULT_PROFILE.paper4End);
+    expect(normalized.sprintStart).toBe(DEFAULT_PROFILE.sprintStart);
+    expect(normalized.examDate).toBe(DEFAULT_PROFILE.examDate);
+    expect(() =>
+      getExamMilestoneState(normalized, new Date('2026-12-26T10:00:00+08:00')),
+    ).not.toThrow();
   });
 });
