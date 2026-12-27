@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useState } from 'react';
 import { canPractise, createPracticeRun, ULTIMATE_BOSS_MAX_WORDS } from '../core/game';
 import type { Card, PracticeMode, RunState, Word } from '../types';
@@ -63,61 +64,63 @@ export function PracticePicker({ words, cards, start, primary }: Props) {
           setOpen(true);
         }}
       >
-        <Icon name="swords" /> {primary ? 'FREE PRACTICE' : 'Practice'}
+        <Icon name="swords" /> {primary ? tr('FREE PRACTICE') : tr('Practice')}
         {primary && <Icon name="arrow" />}
       </button>
       {open && (
-        <Sheet title="FREE PRACTICE" dismiss={() => setOpen(false)}>
+        <Sheet title={tr('FREE PRACTICE')} dismiss={() => setOpen(false)}>
           <div>
             <small className="practice-kicker">
-              {total} {total === 1 ? 'WORD' : 'WORDS'} IN SELECTION
+              {total} {total === 1 ? tr('WORD') : tr('WORDS')} {tr('IN SELECTION')}
             </small>
-            <div role="group" aria-label="Question type" className="practice-types">
+            <div role="group" aria-label={tr('Question type')} className="practice-types">
               {formats.map(({ mode: id, name }) => (
                 <button key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>
                   {id === 'boss' && <Icon name="skull" size={16} />}
-                  {name}
+                  {tr(name)}
                 </button>
               ))}
             </div>
-            <p>{formats.find((format) => format.mode === mode)?.description}</p>
+            <p>{tr(formats.find((format) => format.mode === mode)?.description ?? '')}</p>
           </div>
           {total > 0 ? (
             <div className="practice-config">
               <label className="row">
-                Round length
+                {tr('Round length')}
                 <select
                   value={Math.min(max, limit, total)}
                   onChange={(e) => setLimit(Number(e.target.value))}
                 >
                   {[...new Set([5, 10, max].map((n) => Math.min(n, total)))].map((n) => (
                     <option key={n} value={n}>
-                      {n} {n === 1 ? 'word' : 'words'}
+                      {n} {tr(n === 1 ? 'word' : 'words')}
                     </option>
                   ))}
                 </select>
               </label>
               {mode !== 'boss' && (
                 <label className="row">
-                  Order
+                  {tr('Order')}
                   <select
                     value={shuffle ? 'shuffle' : 'weakest'}
                     onChange={(e) => setShuffle(e.target.value === 'shuffle')}
                   >
-                    <option value="weakest">Weakest first</option>
-                    <option value="shuffle">Shuffle</option>
+                    <option value="weakest">{tr('Weakest first')}</option>
+                    <option value="shuffle">{tr('Shuffle')}</option>
                   </select>
                 </label>
               )}
             </div>
           ) : (
             <p className="gold">
-              No eligible words here. Try another format or change your filters.
+              {tr('No eligible words here. Try another format or change your filters.')}
             </p>
           )}
-          <small>Practice is temporary. Your daily run, XP and review dates stay unchanged.</small>
+          <small>
+            {tr('Practice is temporary. Your daily run, XP and review dates stay unchanged.')}
+          </small>
           <button className="primary" disabled={!count} onClick={begin}>
-            START PRACTICE <Icon name="arrow" />
+            {tr('START PRACTICE')} <Icon name="arrow" />
           </button>
         </Sheet>
       )}

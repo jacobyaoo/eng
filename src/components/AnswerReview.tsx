@@ -1,3 +1,4 @@
+import { displayMeaning, tr, language } from '../i18n';
 import { useState } from 'react';
 import { spellingEdits } from '../core/spellingFeedback';
 import { nextReviewDay } from '../core/history';
@@ -12,20 +13,26 @@ export function nextReviewText(card: Card | undefined, day: string) {
   const next = nextReviewDay(card);
   if (!next) return '';
   const days = diffLogicalDays(day, next);
-  return days <= 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : 'Due in ' + days + ' days';
+  return days <= 0
+    ? tr('Due today')
+    : days === 1
+      ? tr('Due tomorrow')
+      : language === 'en'
+        ? 'Due in ' + days + ' days'
+        : days + ' 天后复习';
 }
 function describeStep(s: ScoreStep) {
-  if (s.chipsDelta) return '+' + s.chipsDelta + ' Chips';
-  if (s.multFactor) return '×' + s.multFactor + ' Mult';
-  if (s.multDelta) return '+' + s.multDelta + ' Mult';
-  return 'Combo saved';
+  if (s.chipsDelta) return '+' + s.chipsDelta + ' ' + tr('Chips');
+  if (s.multFactor) return '×' + s.multFactor + ' ' + tr('Mult');
+  if (s.multDelta) return '+' + s.multDelta + ' ' + tr('Mult');
+  return tr('Combo saved');
 }
 export function SpellingReview({ typed, expected }: { typed: string; expected: string }) {
   const edits = spellingEdits(typed, expected);
   return (
     <div className="spelling-review">
       <div>
-        <small>Your answer</small>
+        <small>{tr('Your answer')}</small>
         <span aria-label={typed}>
           {edits.map((e, i) =>
             e.same ? e.typed : e.typed ? <del key={i}>{e.typed.replaceAll(' ', '␣')}</del> : null,
@@ -33,7 +40,7 @@ export function SpellingReview({ typed, expected }: { typed: string; expected: s
         </span>
       </div>
       <div>
-        <small>Correct</small>
+        <small>{tr('Correct')}</small>
         <span aria-label={expected}>
           {edits.map((e, i) =>
             e.same ? (
@@ -67,77 +74,77 @@ export function AnswerReview({
       <button
         className="score-caption"
         aria-haspopup="dialog"
-        aria-label="Answer details"
+        aria-label={tr('Answer details')}
         onClick={() => setOpen(true)}
       >
-        {caption || 'No points lost'}{' '}
+        {caption || tr('No points lost')}{' '}
         <span>
-          Details <Icon name="arrow" size={14} />
+          {tr('Details')} <Icon name="arrow" size={14} />
         </span>
       </button>
       {open && (
-        <Sheet title="ANSWER DETAILS" dismiss={() => setOpen(false)}>
+        <Sheet title={tr('ANSWER DETAILS')} dismiss={() => setOpen(false)}>
           <div className="answer-word">
             <b>{word.headword}</b>
-            <p>{word.zh}</p>
+            <p>{displayMeaning(word.zh)}</p>
             {word.example && <blockquote>{word.example}</blockquote>}
           </div>
           <section className="answer-steps">
             <h2>
-              {score.finalChips} CHIPS × {score.finalMult} MULT = {score.totalScore}
+              {score.finalChips} {tr('CHIPS ×')} {score.finalMult} {tr('MULT')} = {score.totalScore}
             </h2>
             {score.steps.map((s, i) => (
               <div key={i}>
-                <span>{s.label}</span>
+                <span>{tr(s.label)}</span>
                 <b>{describeStep(s)}</b>
               </div>
             ))}
             {!feedback.correct && (
-              <p>Wrong answers earn zero points. Your existing points are safe.</p>
+              <p>{tr('Wrong answers earn zero points. Your existing points are safe.')}</p>
             )}
             {score.correct && score.finalChips * score.finalMult !== score.totalScore && (
-              <small>Points are rounded to the nearest whole number.</small>
+              <small>{tr('Points are rounded to the nearest whole number.')}</small>
             )}
           </section>
           {result?.fsrsRecorded ? (
             <div className="answer-schedule">
               <div className="row">
-                <b>Grade</b>
+                <b>{tr('Grade')}</b>
                 <span>
                   {result.rating === 1
-                    ? 'Again'
+                    ? tr('Again')
                     : result.rating === 2
-                      ? 'Hard · hint used'
-                      : 'Good'}
+                      ? tr('Hard · hint used')
+                      : tr('Good')}
                 </span>
               </div>
               <div className="row">
-                <b>Mastery</b>
+                <b>{tr('Mastery')}</b>
                 <span>
-                  {result.masteryBefore !== result.masteryAfter && result.masteryBefore + ' → '}
-                  {result.masteryAfter}
+                  {result.masteryBefore !== result.masteryAfter && tr(result.masteryBefore) + ' → '}
+                  {tr(result.masteryAfter)}
                 </span>
               </div>
               {next && (
                 <div className="row">
-                  <b>Next review</b>
+                  <b>{tr('Next review')}</b>
                   <span>{next}</span>
                 </div>
               )}
               <div className="row">
-                <b>Earned</b>
+                <b>{tr('Earned')}</b>
                 <span>+{result.xpEarned} XP</span>
               </div>
               {result.streakUpdated && (
                 <small className="gold">
-                  Daily check-in complete · {result.profile.streak} day streak
+                  {tr('Daily check-in complete ·')} {result.profile.streak} {tr('day streak')}
                 </small>
               )}
             </div>
           ) : (
             <p>
-              {hinted ? 'Hint used. ' : ''}This answer was practice. XP and review dates stay
-              unchanged.
+              {hinted ? tr('Hint used.') + ' ' : ''}
+              {tr('This answer was practice. XP and review dates stay unchanged.')}
             </p>
           )}
         </Sheet>
@@ -152,17 +159,17 @@ export function KeyboardGuide({ practice }: { practice: boolean }) {
     <>
       <button className="shortcut-guide" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon name="keyboard" size={17} />
-        Keyboard shortcuts
+        {tr('Keyboard shortcuts')}
       </button>
       {open && (
-        <Sheet title="KEYBOARD SHORTCUTS" dismiss={() => setOpen(false)}>
+        <Sheet title={tr('KEYBOARD SHORTCUTS')} dismiss={() => setOpen(false)}>
           <div className="key-guide">
             {[
-              ['Choose an answer', 'A–D / 1–4'],
-              ['Continue or submit spelling', 'Enter'],
-              ['Pronunciation when available', 'Space'],
-              ['Use a hint before answering', 'H'],
-              [practice ? 'Exit practice' : 'Pause your run', 'Esc'],
+              [tr('Choose an answer'), 'A–D / 1–4'],
+              [tr('Continue or submit spelling'), 'Enter'],
+              [tr('Pronunciation when available'), 'Space'],
+              [tr('Use a hint before answering'), 'H'],
+              [practice ? tr('Exit practice') : tr('Pause your run'), 'Esc'],
             ].map(([desc, key]) => (
               <div className="row" key={key}>
                 <span>{desc}</span>
@@ -171,7 +178,9 @@ export function KeyboardGuide({ practice }: { practice: boolean }) {
             ))}
           </div>
           <small>
-            While typing, letters and spaces go into your answer. Escape releases the input first.
+            {tr(
+              'While typing, letters and spaces go into your answer. Escape releases the input first.',
+            )}
           </small>
         </Sheet>
       )}

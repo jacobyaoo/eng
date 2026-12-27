@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useState } from 'react';
 
 // Only Home can activate a waiting version. Other tabs may still be studying.
@@ -56,15 +57,15 @@ export function OfflineNotice() {
   if (waiting)
     return (
       <button className="update-ready" onClick={activate}>
-        发现新版本 · 点击刷新 ↻
+        {tr('Update ready · Refresh ↻')}
       </button>
     );
   if (offline || failed)
     return (
       <small role="status">
         {offline
-          ? 'Offline · Progress saved on this device'
-          : 'Offline install unavailable · Reopen online to retry'}
+          ? tr('Offline · Progress saved on this device')
+          : tr('Offline install unavailable · Reopen online to retry')}
       </small>
     );
   return null;

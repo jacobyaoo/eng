@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { CloudSync } from '../components/CloudSync';
 import { BossPreview } from '../components/Exam';
 import { useState } from 'react';
@@ -19,6 +20,8 @@ const dates = {
   examDate: 'Paper 1 & 2',
 };
 interface Props {
+  language: import('../i18n').Language;
+  onLanguageChange: (language: import('../i18n').Language) => void;
   library: Library;
   refresh: () => Promise<void>;
   backupFirst: boolean;
@@ -27,6 +30,8 @@ interface Props {
   setMuted: (value: boolean) => void;
 }
 export default function SettingsPage({
+  language,
+  onLanguageChange,
   library,
   refresh,
   backupFirst,
@@ -48,9 +53,9 @@ export default function SettingsPage({
     try {
       await savePreferences(p);
       await refresh();
-      setMessage('Settings saved.');
+      setMessage(tr('Settings saved.'));
     } catch {
-      setMessage('Could not save changes.');
+      setMessage(tr('Could not save changes.'));
     } finally {
       setBusy(false);
     }
@@ -64,13 +69,16 @@ export default function SettingsPage({
       if (res.method === 'manual') setManual(res.json);
       setStatus(
         res.method === 'manual'
-          ? 'Copy this JSON and save it as a file.'
-          : res.filename + ' · ' + res.method + (res.copiedToClipboard ? ' · copied' : ''),
+          ? tr('Copy this JSON and save it as a file.')
+          : res.filename +
+              ' · ' +
+              tr(res.method) +
+              (res.copiedToClipboard ? ' ' + tr('· copied') : ''),
       );
       await refresh();
     } catch (err) {
       if (!(err instanceof Error && err.name === 'AbortError'))
-        setStatus('Backup failed. Please retry.');
+        setStatus(tr('Backup failed. Please retry.'));
     } finally {
       setBusy(false);
     }
@@ -78,18 +86,26 @@ export default function SettingsPage({
   async function restore(file: File) {
     if (busy) return;
     setBusy(true);
-    setStatus('Checking backup…');
+    setStatus(tr('Checking backup…'));
     try {
       const result = await importBackupJson(await file.text(), undefined, (summary) =>
         confirm(
           [
-            'Restore the backup from ' + new Date(summary.exportedAt).toLocaleString() + '?',
+            tr('Restore the backup from') +
+              ' ' +
+              new Date(summary.exportedAt).toLocaleString(language) +
+              (language === 'en' ? '?' : ''),
             summary.wordsCount +
-              ' words · ' +
+              ' ' +
+              tr('words ·') +
+              ' ' +
               summary.reviewsCount +
-              ' reviews' +
-              (summary.hasRun ? ' · saved run' : ''),
-            'This replaces all local words, reviews, settings and the current run. This cannot be undone.',
+              ' ' +
+              (language === 'en' ? 'reviews' : '条复习记录') +
+              (summary.hasRun ? ' ' + tr('· saved run') : ''),
+            tr(
+              'This replaces all local words, reviews, settings and the current run. This cannot be undone.',
+            ),
           ].join('\n\n'),
         ),
       );
@@ -100,18 +116,29 @@ export default function SettingsPage({
         await refresh();
         setProfile(await ensureProfile());
         setStatus(
-          'Restored ' + result.wordsCount + ' words and ' + result.reviewsCount + ' reviews.',
+          tr('Restored') +
+            ' ' +
+            result.wordsCount +
+            ' ' +
+            tr('words and') +
+            ' ' +
+            result.reviewsCount +
+            ' ' +
+            tr('reviews.'),
         );
       } catch {
-        setStatus('Backup restored. Reload the app to refresh your word bank.');
+        setStatus(tr('Backup restored. Reload the app to refresh your word bank.'));
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError')
-        setStatus('Restore cancelled. Local data is unchanged.');
+        setStatus(tr('Restore cancelled. Local data is unchanged.'));
       else
         setStatus(
-          (err instanceof BackupValidationError ? err.message : 'Could not restore this backup.') +
-            ' Local data is unchanged.',
+          (err instanceof BackupValidationError && language === 'en'
+            ? err.message
+            : tr('Could not restore this backup.')) +
+            ' ' +
+            tr('Local data is unchanged.'),
         );
     } finally {
       setBusy(false);
@@ -120,17 +147,19 @@ export default function SettingsPage({
   const section = (
     <section className="panel stack">
       <div className="row">
-        <h2>BACKUP</h2>
+        <h2>{tr('BACKUP')}</h2>
         <small className="gold">
-          {library.profile.storagePersisted ? 'Persistent storage' : 'Best-effort storage'}
+          {library.profile.storagePersisted ? tr('Persistent storage') : tr('Best-effort storage')}
         </small>
       </div>
-      <p>Last backup · {library.profile.lastBackupDay ?? 'Never'}</p>
+      <p>
+        {tr('Last backup ·')} {library.profile.lastBackupDay ?? tr('Never')}
+      </p>
       <button className={backupFirst ? 'primary' : 'secondary'} disabled={busy} onClick={backup}>
-        <Icon name="backup" /> Back up now
+        <Icon name="backup" /> {tr('Back up now')}
       </button>
       <label className="secondary">
-        Restore JSON
+        {tr('Restore JSON')}
         <input
           type="file"
           className="sr-only"
@@ -147,7 +176,7 @@ export default function SettingsPage({
       {manual && (
         <textarea
           readOnly
-          aria-label="Backup JSON"
+          aria-label={tr('Backup JSON')}
           value={manual}
           onFocus={(e) => e.target.select()}
         />
@@ -156,7 +185,26 @@ export default function SettingsPage({
   );
   return (
     <div className="page">
-      <h1>SETTINGS</h1>
+      <h1>{tr('SETTINGS')}</h1>
+      <label className="panel row locale-picker">
+        {tr('Language')}
+        <select
+          value={language}
+          disabled={busy}
+          onChange={(e) => {
+            setStatus('');
+            setMessage('');
+            onLanguageChange(e.target.value === 'en' ? 'en' : 'zh-CN');
+          }}
+        >
+          <option value="zh-CN" lang="zh-CN">
+            简体中文
+          </option>
+          <option value="en" lang="en">
+            English
+          </option>
+        </select>
+      </label>
       {backupFirst && section}
       <form
         className="stack"
@@ -167,10 +215,10 @@ export default function SettingsPage({
         onChange={() => setMessage('')}
       >
         <section className="panel stack">
-          <h2>EXAM DATES</h2>
+          <h2>{tr('EXAM DATES')}</h2>
           {(Object.keys(dates) as (keyof typeof dates)[]).map((k) => (
             <label className="row" key={k}>
-              {dates[k]}
+              {tr(dates[k])}
               <input
                 required
                 type="date"
@@ -189,9 +237,9 @@ export default function SettingsPage({
           <BossPreview />
         </section>
         <section className="panel stack">
-          <h2>STUDY</h2>
+          <h2>{tr('STUDY')}</h2>
           <label>
-            FSRS retention · {prefs.requestRetention.toFixed(2)}
+            {tr('FSRS retention ·')} {prefs.requestRetention.toFixed(2)}
             <input
               type="range"
               min=".85"
@@ -202,7 +250,7 @@ export default function SettingsPage({
             />
           </label>
           <label className="row">
-            Daily review cap
+            {tr('Daily review cap')}
             <input
               type="number"
               inputMode="numeric"
@@ -213,18 +261,18 @@ export default function SettingsPage({
             />
           </label>
           <label className="row">
-            Animation
+            {tr('Animation')}
             <select
               value={prefs.animationSpeed}
               onChange={(e) => change({ animationSpeed: e.target.value as AnimationSpeed })}
             >
-              <option value="normal">1× Normal</option>
-              <option value="fast">2× Fast</option>
-              <option value="instant">Instant</option>
+              <option value="normal">{tr('1× Normal')}</option>
+              <option value="fast">{tr('2× Fast')}</option>
+              <option value="instant">{tr('Instant')}</option>
             </select>
           </label>
           <label className="row">
-            Built-in A–Z keys
+            {tr('Built-in A–Z keys')}
             <input
               type="checkbox"
               checked={prefs.customKeyboardFallback}
@@ -232,7 +280,7 @@ export default function SettingsPage({
             />
           </label>
           <label className="row">
-            Mute dictation audio
+            {tr('Mute dictation audio')}
             <input
               type="checkbox"
               checked={prefs.audioFallbackMode}
@@ -241,7 +289,7 @@ export default function SettingsPage({
           </label>
           {typeof navigator.vibrate === 'function' && (
             <label className="row">
-              Vibrate once on a miss
+              {tr('Vibrate once on a miss')}
               <input
                 type="checkbox"
                 checked={prefs.vibrateOnMiss !== false}
@@ -250,17 +298,17 @@ export default function SettingsPage({
             </label>
           )}
           <label className="row">
-            Mute effects this session
+            {tr('Mute effects this session')}
             <input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} />
           </label>
         </section>
         <button className="primary" disabled={busy}>
-          SAVE SETTINGS
+          {tr('SAVE SETTINGS')}
         </button>
         {message && <p role="status">{message}</p>}
       </form>
       <button className="secondary" onClick={skipped}>
-        Manage skipped words <Icon name="arrow" />
+        {tr('Manage skipped words')} <Icon name="arrow" />
       </button>
       {!backupFirst && section}
       <CloudSync last={library.profile.cloudBackup?.lastSyncTs} {...{ busy, setBusy, refresh }} />

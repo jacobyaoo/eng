@@ -1,3 +1,4 @@
+import { tr, language, selectLanguage, type Language } from './i18n';
 import './index.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestPersistentStorage } from './db/backup';
@@ -65,6 +66,11 @@ function useViewport() {
 
 export default function App() {
   useViewport();
+  const [locale, setLocale] = useState(language);
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = tr('Word Dungeon');
+  }, [locale]);
   const [library, setLibrary] = useState<Library>();
   const [page, setPage] = useState<Page>('Home');
   const [stats, setStats] = useState(false);
@@ -109,10 +115,10 @@ export default function App() {
       <div className="grid h-dvh place-content-center text-center">
         {failed ? (
           <button className="secondary" onClick={() => location.reload()}>
-            Local storage unavailable · Retry
+            {tr('Local storage unavailable · Retry')}
           </button>
         ) : (
-          <h1>WORD DUNGEON</h1>
+          <h1>{tr('WORD DUNGEON')}</h1>
         )}
       </div>
     );
@@ -126,14 +132,14 @@ export default function App() {
           <div className="player">
             <h1 className="logo mr-auto">
               <Sprite name="sword" />
-              WORD
-              <span>DUNGEON</span>
+              {tr('Word')}
+              <span>{tr('Dungeon')}</span>
             </h1>
             <button
               className="badge gold streak"
               aria-haspopup="dialog"
               onClick={() => setStats(true)}
-              aria-label={p.streak + ' day streak · Study stats'}
+              aria-label={p.streak + ' ' + tr('day streak · Study stats')}
             >
               <Sprite name="flame" />
               {p.streak}
@@ -141,17 +147,17 @@ export default function App() {
             <button
               className="badge flex-col"
               aria-haspopup="dialog"
-              aria-label={'Level ' + p.level + ' · ' + p.xp + ' XP · Study stats'}
+              aria-label={tr('Level') + ' ' + p.level + ' · ' + p.xp + ' ' + tr('XP · Study stats')}
               onClick={() => setStats(true)}
             >
               <span className="flex w-full justify-between gap-3">
-                Lv {p.level}
+                {tr('Lv')} {p.level}
                 <span className="gold">{p.xp % 100} / 100 XP</span>
               </span>
-              <progress value={p.xp % 100} max="100" aria-label="Level progress" />
+              <progress value={p.xp % 100} max="100" aria-label={tr('Level progress')} />
             </button>
           </div>
-          <nav aria-label="Main">
+          <nav aria-label={tr('Main')}>
             {tabs.map((t) => (
               <button
                 key={t}
@@ -159,7 +165,7 @@ export default function App() {
                 onClick={() => setPage(t)}
               >
                 <Icon name={t} />
-                {t}
+                {tr(t)}
               </button>
             ))}
           </nav>
@@ -184,7 +190,7 @@ export default function App() {
           <StudySession
             library={library}
             initial={run}
-            returnLabel={current === 'Word Bank' ? 'BACK TO WORD BANK' : 'BACK HOME'}
+            returnLabel={current === 'Word Bank' ? tr('BACK TO WORD BANK') : tr('BACK HOME')}
             muted={muted}
             exit={async () => {
               await refresh();
@@ -204,6 +210,11 @@ export default function App() {
           <ImportPage words={library.words} refresh={refresh} bank={() => setPage('Word Bank')} />
         ) : (
           <SettingsPage
+            language={locale}
+            onLanguageChange={(value: Language) => {
+              selectLanguage(value);
+              setLocale(value);
+            }}
             key={page}
             {...{ library, refresh, muted, setMuted }}
             backupFirst={page === 'Backup'}

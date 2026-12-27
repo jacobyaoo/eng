@@ -1,3 +1,4 @@
+import { displayMeaning, tr } from '../i18n';
 import { AnswerReview, SpellingReview, nextReviewText } from '../components/AnswerReview';
 import { useStudyKeys } from '../components/useStudyKeys';
 import { spellingHint } from '../core/spellingFeedback';
@@ -45,7 +46,7 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
     setSettings(updated);
     if (run.practiceMode) return;
     saveStudySettings(library.profile.id, updated).catch(() =>
-      setError('Preference changed for this run only.'),
+      setError(tr('Preference changed for this run only.')),
     );
   }
   function advance(next: RunState) {
@@ -61,7 +62,7 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
     try {
       advance(await transition(run, () => saveRunState(next)));
     } catch {
-      setError('Could not save this action. Reload to resume the latest run.');
+      setError(tr('Could not save this action. Reload to resume the latest run.'));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -69,7 +70,7 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
   }
   function leave() {
     if (!saving.current && !busy)
-      exit().catch(() => setError('Could not return home. Please retry.'));
+      exit().catch(() => setError(tr('Could not return home. Please retry.')));
   }
   const plan = run.blinds?.[run.blindIndex];
   const ultimate = run.isUltimateBoss === true;
@@ -86,21 +87,22 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
         <Shop run={run} cards={allCards} change={change} leave={leave} />
       ) : run.phase === 'unmet' ? (
         <div className="study justify-center text-center">
-          <section role="dialog" aria-label="Blind result" className="paper result">
-            <h2>{plan?.label.toUpperCase()}</h2>
+          <section role="dialog" aria-label={tr('Blind result')} className="paper result">
+            <h2>{tr(plan?.label ?? '').toUpperCase()}</h2>
             <h1>
               {run.currentScore} / {run.targetScore}
             </h1>
             <b>
               {run.currentScore >= run.targetScore
-                ? 'Target reached'
-                : run.targetScore - run.currentScore + ' points to go'}
+                ? tr('Target reached')
+                : run.targetScore - run.currentScore + ' ' + tr('points to go')}
             </b>
             <p>
               {practice.length
-                ? (run.marked.length ? 'Replay missed words' : 'Replay this blind') +
-                  ' for points only. Your XP and reviews stay unchanged.'
-                : 'All cards marked known. Continue without a reward.'}
+                ? (run.marked.length ? tr('Replay missed words') : tr('Replay this blind')) +
+                  ' ' +
+                  tr('for points only. Your XP and reviews stay unchanged.')
+                : tr('All cards marked known. Continue without a reward.')}
             </p>
           </section>
           {practice.length ? (
@@ -111,7 +113,7 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
                   change({ ...overtime, batchQueue: practice, handsRemaining: practice.length })
                 }
               >
-                OVERTIME WAVE <Icon name="arrow" />
+                {tr('OVERTIME WAVE')} <Icon name="arrow" />
               </button>
               <button
                 className="secondary"
@@ -122,15 +124,16 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
                   )
                 }
               >
-                Soft Clear · +${plan?.softClearGold}
+                {tr('Soft Clear · +$')}
+                {plan?.softClearGold}
               </button>
             </>
           ) : (
             <button className="primary" onClick={() => change(advanceToNextBlind(run))}>
-              CONTINUE
+              {tr('CONTINUE')}
             </button>
           )}
-          <button onClick={leave}>Pause run</button>
+          <button onClick={leave}>{tr('Pause run')}</button>
         </div>
       ) : run.phase === 'completed' ? (
         <RunResult run={run} words={library.words} {...{ returnLabel, leave, advance }} />
@@ -158,7 +161,7 @@ export default function StudySession({ library, initial, muted, exit, returnLabe
         </div>
       ) : (
         <button className="secondary" onClick={leave}>
-          Card unavailable · Back home
+          {tr('Card unavailable · Back home')}
         </button>
       )}
     </div>
@@ -241,7 +244,7 @@ function Turn({
   const reveal = mode === 'preview' || !!feedback;
   const showWord = mode === 'mcq' || reveal;
   const pos = word.posList.join(' / ');
-  const title = mode === 'mcq' ? (item.kind === 'new_delayed' ? 'Recall' : 'MCQ') : mode;
+  const title = mode === 'mcq' ? (item.kind === 'new_delayed' ? tr('Recall') : tr('MCQ')) : mode;
   useEffect(() => stopAudio, []);
   function listen() {
     setAudioFailed(false);
@@ -250,7 +253,7 @@ function Turn({
   async function submit(value: string, known = false) {
     if (locked.current) return;
     if (isRunStateStale({ logicalDay: day })) {
-      setFailure('A new study day has started. End this run and restart from Home.');
+      setFailure(tr('A new study day has started. End this run and restart from Home.'));
       return;
     }
     locked.current = true;
@@ -284,7 +287,7 @@ function Turn({
       } else advance(next);
     } catch {
       locked.current = false;
-      setFailure('Could not save. Try again.');
+      setFailure(tr('Could not save. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -325,15 +328,15 @@ function Turn({
         <div className="row paper-top">
           <b className="flex gap-2 items-center uppercase">
             <Sprite name={level} />
-            {title}
+            {tr(title)}
           </b>
           {(foil || shiny) && (
             <span className="edition">
-              ✦ {shiny ? 'Shiny' : enhancement === 'foil' ? 'Foil' : 'Polychrome'}
+              ✦ {shiny ? tr('Shiny') : enhancement === 'foil' ? tr('Foil') : tr('Polychrome')}
             </span>
           )}
           {showWord && (
-            <button className="icon" aria-label="Play pronunciation" onClick={listen}>
+            <button className="icon" aria-label={tr('Play pronunciation')} onClick={listen}>
               <Icon name="sound" />
             </button>
           )}
@@ -342,15 +345,15 @@ function Turn({
           <>
             {!silent && (
               <button className="play" onClick={listen}>
-                <Icon name="sound" /> Play (en-GB)
+                <Icon name="sound" /> {tr('Play (en-GB)')}
               </button>
             )}
             <b>{pos}</b>
             <p className="meaning">
-              {meaning(word) || word.enDef || 'Listen and type what you hear.'}
+              {meaning(word) || word.enDef || tr('Listen and type what you hear.')}
             </p>
             {q.fallbackFrom === 'mcq' && (
-              <small>Spelling · Not enough distinct meanings for a choice</small>
+              <small>{tr('Spelling · Not enough distinct meanings for a choice')}</small>
             )}
           </>
         )}
@@ -385,12 +388,13 @@ function Turn({
         )}
         {audioFailed && (
           <p role="alert">
-            Audio unavailable. {meaning(word) ? 'Use the meaning instead.' : 'Try a hint.'}
+            {tr('Audio unavailable.')}{' '}
+            {meaning(word) ? tr('Use the meaning instead.') : tr('Try a hint.')}
           </p>
         )}
         {(showWord || feedback) && (
           <div className="ornament">
-            {feedback ? level + (due ? ' · ' + due : ' · Practice') : '✦'}
+            {feedback ? tr(level) + (due ? ' · ' + due : ' ' + tr('· Practice')) : '✦'}
           </div>
         )}
       </article>
@@ -398,10 +402,10 @@ function Turn({
       {q.mode === 'preview' && (
         <div className="stack">
           <button disabled={busy} onClick={() => submit('')} className="primary">
-            GOT IT · RECALL LATER <Icon name="arrow" />
+            {tr('GOT IT · RECALL LATER')} <Icon name="arrow" />
           </button>
           <button disabled={busy} onClick={() => submit('', true)} className="secondary">
-            <Sprite name="Crown" /> Mark as Known · Crown
+            <Sprite name="Crown" /> {tr('Mark as Known · Crown')}
           </button>
         </div>
       )}
@@ -428,8 +432,10 @@ function Turn({
                     {status ? <Icon name={status === 'right' ? 'check' : 'close'} /> : 'ABCD'[i]}
                   </b>
                   <span>
-                    {opt.zh || 'No meaning supplied'}
-                    {status && <small>{status === 'right' ? 'Correct' : 'Your answer'}</small>}
+                    {displayMeaning(opt.zh) || tr('No meaning supplied')}
+                    {status && (
+                      <small>{status === 'right' ? tr('Correct') : tr('Your answer')}</small>
+                    )}
                   </span>
                 </button>
               );
@@ -441,12 +447,12 @@ function Turn({
                 {hint
                   ? word.example ||
                     word.enDef ||
-                    'Meaning starts with ' + (Array.from(meaning(word))[0] ?? '?') + '…'
-                  : 'Choose the meaning'}
+                    tr('Meaning starts with') + ' ' + (Array.from(meaning(word))[0] ?? '?') + '…'
+                  : tr('Choose the meaning')}
               </p>
               <button className="badge gold" disabled={hint || busy} onClick={() => setHint(true)}>
                 <Icon name="hint" size={16} />
-                {hint ? 'Hard' : 'Hint'}
+                {hint ? tr('Hard') : tr('Hint')}
               </button>
             </div>
           )}
@@ -463,7 +469,7 @@ function Turn({
           >
             <input
               ref={input}
-              aria-label="Spelling"
+              aria-label={tr('Spelling')}
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
               onCompositionStart={() => {
@@ -486,16 +492,16 @@ function Turn({
               autoCapitalize="none"
               spellCheck={false}
               enterKeyHint="done"
-              placeholder="Type your answer"
+              placeholder={tr('Type your answer')}
             />
             <button className="play" disabled={busy || !answer.trim()}>
-              Submit ↵
+              {tr('Submit ↵')}
             </button>
           </form>
           <div className="row switches">
             <button className="spell-help" disabled={hint || busy} onClick={revealHint}>
               <Icon name="hint" size={16} />
-              {hint ? 'Hint used' : 'Hint'}
+              {hint ? tr('Hint used') : tr('Hint')}
             </button>
             {q.mode === 'dictation' && (
               <button
@@ -505,14 +511,14 @@ function Turn({
                   configure({ audioFallbackMode: !silent });
                 }}
               >
-                {silent ? 'Enable audio' : 'Mute audio'}
+                {silent ? tr('Enable audio') : tr('Mute audio')}
               </button>
             )}
             <button className="give-up" disabled={busy} onClick={() => submit('')}>
-              I don’t know
+              {tr('I don’t know')}
             </button>
             <button onClick={() => configure({ customKeyboardFallback: !custom })}>
-              {custom ? 'System keys' : 'A–Z keys'}
+              {custom ? tr('System keys') : tr('A–Z keys')}
             </button>
           </div>
           {custom && (
@@ -527,12 +533,12 @@ function Turn({
                 </div>
               ))}
               <div>
-                <button aria-label="Delete" onClick={() => setAnswer((a) => a.slice(0, -1))}>
+                <button aria-label={tr('Delete')} onClick={() => setAnswer((a) => a.slice(0, -1))}>
                   <Icon name="erase" />
                 </button>
-                <button onClick={() => setAnswer((a) => a + ' ')}>space</button>
+                <button onClick={() => setAnswer((a) => a + ' ')}>{tr('space')}</button>
                 <button disabled={busy || !answer.trim()} onClick={() => submit(answer)}>
-                  return
+                  {tr('return')}
                 </button>
               </div>
             </div>
@@ -542,10 +548,12 @@ function Turn({
       {feedback && (
         <div className="stack text-center">
           <b role="status" className={feedback.correct ? 'success' : 'miss'}>
-            {discovered && <span className="shiny-reward">✦ Shiny unlocked!</span>}
-            {feedback.correct ? '✓ Correct' : '✕ Incorrect'}
-            {feedback.result?.fsrsRecorded ? `　+${feedback.result.xpEarned} XP` : ' · Practice'}
-            {feedback.result?.rating === 2 ? ' · Hard' : ''}
+            {discovered && <span className="shiny-reward">{tr('✦ Shiny unlocked!')}</span>}
+            {feedback.correct ? tr('✓ Correct') : tr('✕ Incorrect')}
+            {feedback.result?.fsrsRecorded
+              ? `　+${feedback.result.xpEarned} XP`
+              : ' ' + tr('· Practice')}
+            {feedback.result?.rating === 2 ? ' ' + tr('· Hard') : ''}
           </b>
           <AnswerReview {...{ feedback, word }} caption={view.caption} hinted={hint} />
           {!feedback.correct && answer && (q.mode === 'dictation' || q.mode === 'cloze') && (
@@ -556,14 +564,14 @@ function Turn({
           )}
           <button className="primary next" onClick={next} aria-keyshortcuts="Enter">
             {settled?.phase === 'shop'
-              ? 'ENTER SHOP'
+              ? tr('ENTER SHOP')
               : settled?.phase === 'completed'
                 ? run.practiceMode
-                  ? 'FINISH PRACTICE'
-                  : 'FINISH RUN'
+                  ? tr('FINISH PRACTICE')
+                  : tr('FINISH RUN')
                 : settled?.phase === 'unmet'
-                  ? 'BLIND RESULT'
-                  : 'NEXT CARD'}{' '}
+                  ? tr('BLIND RESULT')
+                  : tr('NEXT CARD')}{' '}
             <Icon name="arrow" />
           </button>
         </div>
@@ -572,5 +580,5 @@ function Turn({
   );
 }
 function meaning(word: Word) {
-  return word.senses.map((s) => s.zh).join('；') || word.zh;
+  return displayMeaning(word.senses.map((s) => s.zh).join('；') || word.zh);
 }

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 async function openImport(page: Page) {
   await page.clock.setFixedTime(new Date('2027-01-01T05:00:00Z'));
+  await page.addInitScript(() => localStorage.setItem('word-dungeon-language','en'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Import', exact: true }).click();
 }

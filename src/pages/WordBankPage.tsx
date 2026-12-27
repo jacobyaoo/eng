@@ -1,3 +1,4 @@
+import { displayMeaning, tr } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { restoreKnownWord } from '../core/engine';
 import { addLogicalDays, diffLogicalDays } from '../core/date';
@@ -12,17 +13,17 @@ import '../styles/word-bank.css';
 const filters = ['All', 'Starred', 'Missed'] as const;
 
 function nextDueText(card: Card | undefined, day: string) {
-  if (card?.knownSkipped) return 'Skipped · no scheduled review';
+  if (card?.knownSkipped) return tr('Skipped · no scheduled review');
   const next = nextReviewDay(card);
-  if (!next) return 'New · not studied yet';
+  if (!next) return tr('New · not studied yet');
   const days = diffLogicalDays(day, next);
   return days < 0
-    ? 'Overdue · ' + next
+    ? tr('Overdue ·') + ' ' + next
     : days === 0
-      ? 'Due today'
+      ? tr('Due today')
       : days === 1
-        ? 'Due tomorrow'
-        : 'Next review · ' + next;
+        ? tr('Due tomorrow')
+        : tr('Next review ·') + ' ' + next;
 }
 
 export default function WordBankPage({
@@ -65,7 +66,10 @@ export default function WordBankPage({
       )
         return false;
       return (
-        !search || [w.headword, w.zh, ...w.variants].some((t) => t.toLowerCase().includes(search))
+        !search ||
+        [w.headword, w.zh, displayMeaning(w.zh), ...w.variants].some((t) =>
+          t.toLowerCase().includes(search),
+        )
       );
     });
   }, [words, cards, mastery, query, tag, filter, level, missed]);
@@ -81,7 +85,7 @@ export default function WordBankPage({
         if (!cancelled) setMissed(recentMissIds(reviews, day));
       })
       .catch(() => {
-        if (!cancelled) setError('Could not load recent misses.');
+        if (!cancelled) setError(tr('Could not load recent misses.'));
       });
     return () => {
       cancelled = true;
@@ -95,7 +99,7 @@ export default function WordBankPage({
       await change();
       await refresh();
     } catch {
-      setError('Could not update word. Please retry.');
+      setError(tr('Could not update word. Please retry.'));
     } finally {
       setPending('');
     }
@@ -113,7 +117,7 @@ export default function WordBankPage({
         <header className="row">
           <h1>
             <Sprite name="book" />
-            WORD BANK
+            {tr('WORD BANK')}
           </h1>
           {list.some((w) => !cards.get(w.id)?.knownSkipped) && (
             <PracticePicker words={list} cards={cards} start={start} />
@@ -123,37 +127,45 @@ export default function WordBankPage({
           <Icon name="search" size={18} />
           <input
             type="search"
-            aria-label="Search words"
-            placeholder="Search English or 中文"
+            aria-label={tr('Search words')}
+            placeholder={tr('Search English or 中文')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <select aria-label="Tag" value={tag} onChange={(e) => setTag(e.target.value)}>
-            <option value="">All tags</option>
+          <select aria-label={tr('Tag')} value={tag} onChange={(e) => setTag(e.target.value)}>
+            <option value="">{tr('All tags')}</option>
             {tags.map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>
-          <select aria-label="Mastery" value={level} onChange={(e) => setLevel(e.target.value)}>
-            <option value="">All levels</option>
+          <select
+            aria-label={tr('Mastery')}
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+          >
+            <option value="">{tr('All levels')}</option>
             {[...levels, 'Shiny', 'Skipped'].map((l) => (
-              <option key={l}>{l}</option>
+              <option key={l} value={l}>
+                {tr(l)}
+              </option>
             ))}
           </select>
         </div>
-        <div className="bank-filters" role="group" aria-label="Collection">
+        <div className="bank-filters" role="group" aria-label={tr('Collection')}>
           {filters.map((f) => (
             <button key={f} aria-pressed={f === filter} onClick={() => setFilter(f)}>
               {f === 'Starred' && <Icon name="star" size={15} />}
-              {f === 'Missed' ? 'Missed · 7d' : f}
+              {f === 'Missed' ? tr('Missed · 7d') : tr(f)}
             </button>
           ))}
         </div>
         {filter === 'Missed' && (
           <small>
-            Last graded answer was wrong in the past 7 days. Practice won’t change this list.
+            {tr(
+              'Last graded answer was wrong in the past 7 days. Practice won’t change this list.',
+            )}
           </small>
         )}
         {error && <p role="alert">{error}</p>}
@@ -161,26 +173,26 @@ export default function WordBankPage({
       <section className="bank-list">
         <div className="row bank-count">
           <b aria-live="polite">
-            {list.length} {list.length === 1 ? 'word' : 'words'}
+            {list.length} {tr(list.length === 1 ? 'word' : 'words')}
           </b>
           {active && (
             <button onClick={reset} className="gold">
-              Clear filters <Icon name="close" size={14} />
+              {tr('Clear filters')} <Icon name="close" size={14} />
             </button>
           )}
         </div>
         {!list.length && (
           <div className="empty-bank panel">
             <Sprite name="book" />
-            <h2>{!words.length ? 'EMPTY WORD BANK' : 'NO MATCHES'}</h2>
+            <h2>{!words.length ? tr('EMPTY WORD BANK') : tr('NO MATCHES')}</h2>
             <p>
               {!words.length
-                ? 'Add the starter deck from Home or import your own words.'
+                ? tr('Add the starter deck from Home or import your own words.')
                 : filter === 'Starred' && !query && !level && !tag
-                  ? 'Tap the star beside any word to save it here.'
+                  ? tr('Tap the star beside any word to save it here.')
                   : filter === 'Missed' && !query && !level && !tag
-                    ? 'No recent misses to review.'
-                    : 'Try a different spelling or clear your filters.'}
+                    ? tr('No recent misses to review.')
+                    : tr('Try a different spelling or clear your filters.')}
             </p>
           </div>
         )}
@@ -191,7 +203,7 @@ export default function WordBankPage({
           return (
             <article className="bank-word" key={w.id}>
               <button
-                aria-label={'Star ' + w.headword}
+                aria-label={tr('Star') + ' ' + w.headword}
                 aria-pressed={!!card?.starred}
                 className="star-word icon"
                 disabled={!!pending}
@@ -203,15 +215,15 @@ export default function WordBankPage({
                 <summary className="row">
                   <span className="grow">
                     <b>{w.headword}</b>
-                    {card?.shiny && <span className="shiny-label">✦ Shiny</span>}
-                    <small>{w.zh}</small>
+                    {card?.shiny && <span className="shiny-label">{tr('✦ Shiny')}</span>}
+                    <small>{displayMeaning(w.zh)}</small>
                   </span>
                   <span
                     className="word-tier"
                     style={{ color: 'var(--tier' + levels.indexOf(tier) + ')' }}
                   >
                     <Sprite name={tier} />
-                    {known ? 'Skipped' : tier}
+                    {tr(known ? 'Skipped' : tier)}
                   </span>
                 </summary>
                 <div className="word-detail">
@@ -221,8 +233,8 @@ export default function WordBankPage({
                     </span>
                     <button
                       className="icon"
-                      aria-label={'Play pronunciation of ' + w.headword}
-                      onClick={() => pronounce(w, () => setError('Audio unavailable.'))}
+                      aria-label={tr('Play pronunciation of') + ' ' + w.headword}
+                      onClick={() => pronounce(w, () => setError(tr('Audio unavailable.')))}
                     >
                       <Icon name="sound" />
                     </button>
@@ -230,7 +242,7 @@ export default function WordBankPage({
                   {(w.senses.length > 1 || w.senses[0]?.enDef) &&
                     w.senses.map((s, i) => (
                       <p key={i}>
-                        <b className="gold">{s.pos}</b> {s.zh} {s.enDef}
+                        <b className="gold">{s.pos}</b> {displayMeaning(s.zh)} {s.enDef}
                       </p>
                     ))}
                   {[w.example, ...(w.extraExamples ?? [])].map(
@@ -247,7 +259,7 @@ export default function WordBankPage({
                       disabled={!!pending}
                       onClick={() => updateCard(w.id, () => restoreKnownWord(w.id))}
                     >
-                      Restore
+                      {tr('Restore')}
                     </button>
                   )}
                 </div>
@@ -257,7 +269,7 @@ export default function WordBankPage({
         })}
         {list.length > limit && (
           <button className="secondary" onClick={() => setLimit((n) => n + 50)}>
-            Show more
+            {tr('Show more')}
           </button>
         )}
       </section>

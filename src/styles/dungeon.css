@@ -474,3 +474,34 @@ nav [aria-current]::after {
   .shop h1 { font-size: 52px; }
   .shop dialog { width: 340px; }
 }
+
+/* Chinese glyphs fill the em square. Leave room for strokes in pixel headings. */
+:lang(zh-CN):root {
+  --pixel: Jersey, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+:lang(zh-CN):is(h1,h2,.primary) {
+  font-weight: 800;
+  line-height: 1.22;
+}
+html:lang(zh-CN) .logo { font-size: 17px; letter-spacing: 2px; line-height: 1.05; }
+html:lang(zh-CN) h2 { font-size: 18px; }
+html:lang(zh-CN) .home .panel h2 { font-size: 18px; }
+html:lang(zh-CN) .home .quick-plan h2 { font-size: 17px; }
+html:lang(zh-CN) .banner h2 { font-size: 34px; text-shadow: 0 2px #b5592a,0 4px #1b1237; }
+html:lang(zh-CN) .home .deck-name h2 { font-size: 17px; }
+html:lang(zh-CN) .sheet h2 { font-size: 19px; }
+html:lang(zh-CN) .primary { font-size: 19px; }
+html:lang(zh-CN) .game-head h2 { font-size: 16px; }
+html:lang(zh-CN) .results .paper h1 { font-size: 25px; }
+html:lang(zh-CN) .paper .face h1 { line-height: 1.08; font-weight: bold; }
+html:lang(zh-CN) .estimate-total { font-size: 21px; }
+html:lang(zh-CN) .shop h1 { font-size: 26px; }
+html:lang(zh-CN) .offer strong { font-size: 16px; }
+html:lang(zh-CN) .stats-day { font-size: 11px; }
+html:lang(zh-CN) .banner b { font-size: 12px; }
+@media(min-width:760px) {
+  html:lang(zh-CN) .banner h2 { font-size: clamp(46px,5vw,66px); }
+  html:lang(zh-CN) .logo { font-size: 21px; }
+  html:lang(zh-CN) .home .panel h2 { font-size: 22px; }
+  html:lang(zh-CN) .banner b { font-size: 16px; }
+}

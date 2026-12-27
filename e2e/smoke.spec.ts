@@ -4,6 +4,7 @@ import type { BackupPayload } from '../src/db/backup';
 
 async function home(page: Page, day = '2027-01-01') {
   await page.clock.setFixedTime(new Date(day + 'T05:00:00Z'));
+  await page.addInitScript(() => localStorage.setItem('word-dungeon-language','en'));
   await page.goto('/');
   await expect(page.locator('.home')).toBeVisible();
   await expect(page.locator('main')).toHaveJSProperty('scrollWidth', 390);

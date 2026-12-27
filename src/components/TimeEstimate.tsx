@@ -1,3 +1,4 @@
+import { tr, language } from '../i18n';
 import { useState } from 'react';
 import { estimateStudyTime, SAMPLE_COUNT } from '../core/studyTime';
 import type { AnswerTimings, QueueItem } from '../types';
@@ -19,38 +20,45 @@ export function TimeEstimate({ items, timings }: { items: QueueItem[]; timings?:
       <button
         className="estimate gold"
         aria-haspopup="dialog"
-        aria-label={`Estimated time, ${plan.minutes} min. View breakdown`}
+        aria-label={
+          language === 'zh-CN'
+            ? '预计 ' + plan.minutes + ' 分钟，查看详情'
+            : `Estimated time, ${plan.minutes} min. View breakdown`
+        }
         onClick={() => setOpen(true)}
       >
-        <Icon name="clock" size={17} /> ~{plan.minutes} min
+        <Icon name="clock" size={17} /> ~{plan.minutes} {tr('min')}
       </button>
       {open && (
-        <Sheet title="TIME ESTIMATE" dismiss={() => setOpen(false)}>
+        <Sheet title={tr('TIME ESTIMATE')} dismiss={() => setOpen(false)}>
           <div className="estimate-total">
             <Icon name="clock" size={25} />
-            About {plan.minutes} min
+            {tr('About')} {plan.minutes} {tr('min')}
           </div>
           <div className="estimate-grid">
-            <small>Activity</small>
-            <small>Cards</small>
-            <small>Per card</small>
+            <small>{tr('Activity')}</small>
+            <small>{tr('Cards')}</small>
+            <small>{tr('Per card')}</small>
             {plan.modes.map((row) => (
               <div key={row.mode}>
-                <b>{modeNames[row.mode]}</b>
+                <b>{tr(modeNames[row.mode])}</b>
                 <span>{row.count}</span>
                 <span>
-                  {+(row.typicalMs / 1000).toFixed(1)}s{!row.sampleCount && <small>Default</small>}
+                  {+(row.typicalMs / 1000).toFixed(1)}
+                  {tr('s')}
+                  {!row.sampleCount && <small>{tr('Default')}</small>}
                 </span>
               </div>
             ))}
           </div>
           <p>
-            Each new word returns as a multiple-choice question. Allow one extra second between
-            cards.
+            {tr(
+              'Each new word returns as a multiple-choice question. Allow one extra second between cards.',
+            )}
           </p>
           <small>
-            Times use the median of your last {SAMPLE_COUNT} timed answers per activity. Time spent
-            in other tabs is excluded.
+            {tr('Times use the median of your last')} {SAMPLE_COUNT}{' '}
+            {tr('timed answers per activity. Time spent in other tabs is excluded.')}
           </small>
         </Sheet>
       )}

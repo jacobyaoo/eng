@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   defaultColumnMapping,
@@ -68,13 +69,16 @@ function Summary({ data }: { data: ReturnType<typeof describe> }) {
   return (
     <div className="import-counts" aria-live="polite">
       <div>
-        <b>{data.created}</b>New words
+        <b>{data.created}</b>
+        {tr('New words')}
       </div>
       <div>
-        <b>{data.duplicates}</b>Merged rows
+        <b>{data.duplicates}</b>
+        {tr('Merged rows')}
       </div>
       <div>
-        <b>{data.skipped}</b>Skipped
+        <b>{data.skipped}</b>
+        {tr('Skipped')}
       </div>
     </div>
   );
@@ -118,7 +122,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
     setResult('');
     try {
       if (file && !/\.(csv|tsv|txt|xlsx)$/i.test(file.name)) {
-        setError('Choose a CSV, TSV, TXT or XLSX file.');
+        setError(tr('Choose a CSV, TSV, TXT or XLSX file.'));
         return;
       }
       if (file?.name.toLowerCase().endsWith('.xlsx')) {
@@ -131,7 +135,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
         show(inspect(file.name, workbook.gridAt(0), workbook));
       } else if (!file && single) {
         show(
-          inspect('Single word', [
+          inspect(tr('Single word'), [
             ['headword', 'zh', 'pos', 'example'],
             [entry.headword, entry.zh, entry.pos, entry.example],
           ]),
@@ -142,13 +146,13 @@ export default function ImportPage({ refresh, bank, words }: Props) {
           value,
           file?.name.toLowerCase().endsWith('.tsv') ? '\t' : undefined,
         );
-        show(inspect(file?.name ?? 'Pasted words', grid));
+        show(inspect(file?.name ?? tr('Pasted words'), grid));
       }
     } catch (e) {
       setError(
         e instanceof Error && e.message.includes('closing quote')
-          ? e.message
-          : 'Could not read the data. Check the file or pasted text.',
+          ? tr(e.message)
+          : tr('Could not read the data. Check the file or pasted text.'),
       );
     } finally {
       setBusy(false);
@@ -160,14 +164,14 @@ export default function ImportPage({ refresh, bank, words }: Props) {
     try {
       show(inspect(source.title, source.workbook.gridAt(index), source.workbook, index));
     } catch {
-      setError('Could not read that sheet.');
+      setError(tr('Could not read that sheet.'));
     }
   }
   function drop(e: DragEvent) {
     e.preventDefault();
     setDragging(false);
     if (e.dataTransfer.files.length !== 1) {
-      setError('Choose one file at a time.');
+      setError(tr('Choose one file at a time.'));
       return;
     }
     void preview(e.dataTransfer.files[0]);
@@ -178,7 +182,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
     if (
       summary.missing &&
       !confirm(
-        'Some words have no Chinese meaning. They may be difficult to practise. Import anyway?',
+        tr('Some words have no Chinese meaning. They may be difficult to practise. Import anyway?'),
       )
     )
       return;
@@ -192,19 +196,22 @@ export default function ImportPage({ refresh, bank, words }: Props) {
       setEntry({ headword: '', zh: '', pos: '', example: '' });
       setResult(
         merged.createdWords.length +
-          (merged.createdWords.length === 1 ? ' new word · ' : ' new words · ') +
+          (merged.createdWords.length === 1
+            ? ' ' + tr('new word ·') + ' '
+            : ' ' + tr('new words ·') + ' ') +
           duplicateRows +
-          (duplicateRows === 1 ? ' merged row · ' : ' merged rows · ') +
+          (duplicateRows === 1 ? ' ' + tr('merged row ·') + ' ' : ' ' + tr('merged rows ·') + ' ') +
           merged.skippedRows +
-          ' skipped',
+          ' ' +
+          tr('skipped'),
       );
       try {
         await refresh();
       } catch {
-        setError('Words saved. Reload the app to refresh your word bank.');
+        setError(tr('Words saved. Reload the app to refresh your word bank.'));
       }
     } catch {
-      setError('Import failed. Check the selected columns and file format.');
+      setError(tr('Import failed. Check the selected columns and file format.'));
     } finally {
       setBusy(false);
     }
@@ -213,19 +220,19 @@ export default function ImportPage({ refresh, bank, words }: Props) {
     if (!source) return null;
     return (
       <label key={f} className="row mapping">
-        {fields[f]}
+        {tr(fields[f])}
         {f === 'headword' ? ' *' : ''}
         <select
-          aria-label={fields[f]}
+          aria-label={tr(fields[f])}
           value={source.map[f] ?? -1}
           onChange={(e) =>
             setSource({ ...source, map: { ...source.map, [f]: Number(e.target.value) } })
           }
         >
-          <option value={-1}>Ignore</option>
+          <option value={-1}>{tr('Ignore')}</option>
           {source.columns.map((v, j) => (
             <option key={j} value={j}>
-              {j + 1} · {v.slice(0, 32) || '(empty)'}
+              {j + 1} · {v.slice(0, 32) || tr('(empty)')}
             </option>
           ))}
         </select>
@@ -246,15 +253,15 @@ export default function ImportPage({ refresh, bank, words }: Props) {
       <header className="row">
         <h1>
           <Icon name="Import" size={27} />
-          IMPORT
+          {tr('IMPORT')}
         </h1>
         {source ? (
           <button className="gold" onClick={() => show(undefined)} disabled={busy}>
-            ← Back
+            {tr('← Back')}
           </button>
         ) : (
           <a className="template-link" href="/word-dungeon-template.csv" download>
-            CSV template <Icon name="Import" size={16} />
+            {tr('CSV template')} <Icon name="Import" size={16} />
           </a>
         )}
       </header>
@@ -264,14 +271,14 @@ export default function ImportPage({ refresh, bank, words }: Props) {
             <Icon name="check" /> {result}
           </b>
           <button className="secondary" onClick={bank}>
-            Open Word Bank <Icon name="arrow" size={18} />
+            {tr('Open Word Bank')} <Icon name="arrow" size={18} />
           </button>
         </section>
       )}
       {!source ? (
         <div className="import-columns">
           <section className="panel stack import-input">
-            <div role="group" aria-label="Entry type" className="input-toggle">
+            <div role="group" aria-label={tr('Entry type')} className="input-toggle">
               <button
                 aria-pressed={!single}
                 onClick={() => {
@@ -279,7 +286,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
                   setError('');
                 }}
               >
-                Paste a list
+                {tr('Paste a list')}
               </button>
               <button
                 aria-pressed={single}
@@ -288,14 +295,14 @@ export default function ImportPage({ refresh, bank, words }: Props) {
                   setError('');
                 }}
               >
-                One word
+                {tr('One word')}
               </button>
             </div>
             {single ? (
               <div className="stack single-word">
                 {(['headword', 'zh', 'pos', 'example'] as const).map((f, i) => (
                   <label key={f}>
-                    {fields[f]}
+                    {tr(fields[f])}
                     {f === 'headword' ? ' *' : ''}
                     <input
                       value={entry[f]}
@@ -307,9 +314,9 @@ export default function ImportPage({ refresh, bank, words }: Props) {
               </div>
             ) : (
               <>
-                <p>Paste columns from a spreadsheet or separate each field with a comma.</p>
+                <p>{tr('Paste columns from a spreadsheet or separate each field with a comma.')}</p>
                 <textarea
-                  aria-label="Paste words"
+                  aria-label={tr('Paste words')}
                   rows={6}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
@@ -318,11 +325,11 @@ export default function ImportPage({ refresh, bank, words }: Props) {
                   placeholder={'headword,zh,pos\nconserve,保護,v.\nrenewable,可再生的,adj.'}
                 />
                 <div className="row import-demo">
-                  <small>English word + meaning</small>
+                  <small>{tr('English word + meaning')}</small>
                   {text ? (
-                    <button onClick={() => setText('')}>Clear</button>
+                    <button onClick={() => setText('')}>{tr('Clear')}</button>
                   ) : (
-                    <button onClick={() => setText(example)}>Try an example</button>
+                    <button onClick={() => setText(example)}>{tr('Try an example')}</button>
                   )}
                 </div>
               </>
@@ -332,7 +339,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
               disabled={!(single ? entry.headword : text).trim() || busy}
               onClick={() => preview()}
             >
-              {single ? 'PREVIEW WORD' : 'MAP COLUMNS'} <Icon name="arrow" />
+              {single ? tr('PREVIEW WORD') : tr('MAP COLUMNS')} <Icon name="arrow" />
             </button>
           </section>
           <section className="file-side stack">
@@ -348,7 +355,13 @@ export default function ImportPage({ refresh, bank, words }: Props) {
               onDrop={drop}
             >
               <Sprite name="book" />
-              <h2>{busy ? 'READING FILE…' : dragging ? 'DROP TO PREVIEW' : 'CHOOSE A FILE'}</h2>
+              <h2>
+                {busy
+                  ? tr('READING FILE…')
+                  : dragging
+                    ? tr('DROP TO PREVIEW')
+                    : tr('CHOOSE A FILE')}
+              </h2>
               <small>CSV · TSV · TXT · XLSX</small>
             </button>
             <input
@@ -356,7 +369,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
               className="sr-only"
               tabIndex={-1}
               type="file"
-              aria-label="Import file"
+              aria-label={tr('Import file')}
               accept=".csv,.tsv,.txt,.xlsx"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -364,14 +377,16 @@ export default function ImportPage({ refresh, bank, words }: Props) {
                 e.target.value = '';
               }}
             />
-            <small>Files are read on this device. You can check the words before saving.</small>
+            <small>
+              {tr('Files are read on this device. You can check the words before saving.')}
+            </small>
           </section>
         </div>
       ) : (
         <div className="import-columns">
           <section className="panel stack import-map">
             <div className="row">
-              <h2>MATCH COLUMNS</h2>
+              <h2>{tr('MATCH COLUMNS')}</h2>
               <button
                 className="jump-preview gold"
                 onClick={() => {
@@ -379,16 +394,16 @@ export default function ImportPage({ refresh, bank, words }: Props) {
                   previewSection.current?.scrollIntoView({ block: 'start' });
                 }}
               >
-                Preview ↓
+                {tr('Preview ↓')}
               </button>
             </div>
             <small>
-              {source.title} · {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+              {source.title} · {rows.length} {rows.length === 1 ? tr('row') : tr('rows')}
             </small>
             {source.workbook && (
               <label className="row">
-                Sheet
-                <select aria-label="Sheet" value={source.sheet} onChange={selectSheet}>
+                {tr('Sheet')}
+                <select aria-label={tr('Sheet')} value={source.sheet} onChange={selectSheet}>
                   {source.workbook.names.map((name, index) => (
                     <option value={index} key={index}>
                       {name}
@@ -398,7 +413,7 @@ export default function ImportPage({ refresh, bank, words }: Props) {
               </label>
             )}
             <label className="row header-check">
-              First row is a header
+              {tr('First row is a header')}
               <input
                 type="checkbox"
                 checked={source.header}
@@ -415,18 +430,23 @@ export default function ImportPage({ refresh, bank, words }: Props) {
             {moreFields.length > 0 && (
               <details>
                 <summary className="row">
-                  Other fields{extras > 0 && <small>{extras} matched</small>}
+                  {tr('Other fields')}
+                  {extras > 0 && (
+                    <small>
+                      {extras} {tr('matched')}
+                    </small>
+                  )}
                 </summary>
                 <div className="stack">{moreFields.map(column)}</div>
               </details>
             )}
             {new Set(mapped).size !== mapped.length && (
               <small className="gold">
-                A column is used more than once. Check the assignments.
+                {tr('A column is used more than once. Check the assignments.')}
               </small>
             )}
             <label className="batch-tags">
-              Batch tags
+              {tr('Batch tags')}
               <input
                 placeholder="Unit 1, Speaking"
                 value={tags}
@@ -437,36 +457,38 @@ export default function ImportPage({ refresh, bank, words }: Props) {
           <section
             ref={previewSection}
             tabIndex={-1}
-            aria-label="Import preview"
+            aria-label={tr('Import preview')}
             className="import-check stack"
           >
             <div className="panel stack">
-              <h2>PREVIEW</h2>
+              <h2>{tr('PREVIEW')}</h2>
               <Summary data={summary} />
               {summary.examples.map((w) => (
                 <div className="import-example" key={w.id}>
                   <b>{w.headword}</b>
-                  <p>{w.zh || 'Missing meaning'}</p>
+                  <p>{w.zh || tr('Missing meaning')}</p>
                   {w.example && <small>{w.example}</small>}
                 </div>
               ))}
               {!!summary.missing && (
-                <small className="gold">{summary.missing} without a Chinese meaning</small>
+                <small className="gold">
+                  {summary.missing} {tr('without a Chinese meaning')}
+                </small>
               )}
               {!summary.examples.length ? (
                 <p role="alert">
                   {!source.grid.length
-                    ? 'This sheet is empty. Choose another sheet.'
-                    : 'Choose a non-empty English word column or check the header setting.'}
+                    ? tr('This sheet is empty. Choose another sheet.')
+                    : tr('Choose a non-empty English word column or check the header setting.')}
                 </p>
               ) : (
                 <small>
-                  Matching words are merged. Your review dates, stars and mastery are kept.
+                  {tr('Matching words are merged. Your review dates, stars and mastery are kept.')}
                 </small>
               )}
             </div>
             <button className="primary" disabled={busy || !summary.examples.length} onClick={save}>
-              {busy ? 'SAVING…' : 'IMPORT WORDS'} <Icon name="Import" />
+              {busy ? tr('SAVING…') : tr('IMPORT WORDS')} <Icon name="Import" />
             </button>
           </section>
         </div>
